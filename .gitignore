@@ -1,0 +1,35 @@
+# Private local study / interview prep notes (NEVER push to GitHub)
+interview_prep_notes/
+
+# Environment secrets
+.env
+backend/.env
+frontend/.env
+
+# Python virtual environments & cache
+.venv/
+venv/
+backend/.venv/
+backend/venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Node / Vite frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# Local uploads, databases & logs
+uploads/
+postgres_data/
+*.sqlite
+*.db
+*.log
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
