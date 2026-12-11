@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { SheetUploadPreview } from "./components/SheetUploadPreview";
+import "./styles.css";
 
 interface HealthResponse {
   status: string;
@@ -16,14 +18,14 @@ export default function App() {
     setError(null);
     try {
       const res = await fetch("/api/health");
-      const data: HealthResponse = await res.json();
+      const data = (await res.json()) as HealthResponse;
       setHealth(data);
       if (!res.ok) {
-        setError(data.detail ?? `Backend returned HTTP ${res.status}`);
+        setError(data.detail ?? `HTTP ${res.status}`);
       }
     } catch (err) {
       setHealth(null);
-      setError(err instanceof Error ? err.message : "Failed to reach backend");
+      setError(err instanceof Error ? err.message : "Backend unreachable");
     } finally {
       setLoading(false);
     }
@@ -33,28 +35,39 @@ export default function App() {
     void fetchHealth();
   }, []);
 
-  return (
-    <main style={{ fontFamily: "system-ui, sans-serif", maxWidth: 640, margin: "48px auto", padding: "0 16px" }}>
-      <h1>NextCode — Day 1 Connectivity Check</h1>
-      <p>Verifies React (Vite) → FastAPI (/health) → PostgreSQL (SELECT 1).</p>
+  const badgeClass = loading
+    ? "health-badge"
+    : health?.database === "connected"
+      ? "health-badge health-ok"
+      : health
+        ? "health-badge health-warn"
+        : "health-badge health-err";
 
-      <div style={{ border: "1px solid #d0d7de", borderRadius: 8, padding: 16, marginTop: 16 }}>
-        {loading && <p>Checking backend &amp; database...</p>}
-        {!loading && health && (
-          <div>
-            <p><strong>API Status:</strong> {health.status}</p>
-            <p><strong>Database:</strong> {health.database}</p>
-          </div>
-        )}
-        {!loading && error && (
-          <p style={{ color: "#b91c1c" }}>
-            <strong>Error:</strong> {error}
-          </p>
-        )}
-        <button type="button" onClick={() => void fetchHealth()} style={{ marginTop: 12, padding: "8px 14px" }}>
-          Re-check /health
-        </button>
-      </div>
+  return (
+    <main className="page">
+      <header className="topbar">
+        <div>
+          <h1>NextCode</h1>
+          <p className="subtitle">Sheet-First Multilingual DSA Placement Prep</p>
+        </div>
+
+        <div className={badgeClass} title={error ?? undefined}>
+          <span>
+            {loading
+              ? "Checking API..."
+              : health?.database === "connected"
+                ? "API + PostgreSQL Connected"
+                : health
+                  ? "API Ready (DB Disconnected)"
+                  : "Backend Unreachable"}
+          </span>
+          <button type="button" className="link-btn" onClick={() => void fetchHealth()}>
+            Refresh
+          </button>
+        </div>
+      </header>
+
+      <SheetUploadPreview />
     </main>
   );
 }

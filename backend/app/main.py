@@ -5,6 +5,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
 from app.db import check_db_connection
+from app.routes.sheets import router as sheets_router
 
 app = FastAPI(title="NextCode API", version="0.1.0")
 
@@ -15,6 +16,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(sheets_router)
 
 
 @app.get("/health")
