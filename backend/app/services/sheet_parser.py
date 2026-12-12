@@ -35,7 +35,8 @@ class ParsedSheet:
 def _stringify_cell(value: object) -> str:
     if value is None:
         return ""
-    return str(value).strip()
+    # Collapse accidental newlines/tabs inside cells from Excel Alt+Enter formatting.
+    return " ".join(str(value).split())
 
 
 def _is_blank_row(row: Sequence[str]) -> bool:
@@ -104,7 +105,16 @@ def _read_csv_rows(content: bytes) -> list[list[str]]:
     if text is None:
         raise SheetParseError("Could not decode CSV text using UTF-8 or Windows-1252.")
 
-    reader = csv.reader(io.StringIO(text, newline=""))
+    delimiter = ","
+    sample = text[:4096]
+    if sample.strip():
+        try:
+            dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
+            delimiter = dialect.delimiter
+        except csv.Error:
+            delimiter = ","
+
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
     return [[_stringify_cell(cell) for cell in row] for row in reader]
 
 

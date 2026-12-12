@@ -270,6 +270,42 @@ body {
   font-weight: 600;
 }
 
+.filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-input,
+.compact-select {
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 0.86rem;
+}
+
+.search-input {
+  min-width: 210px;
+}
+
+.mode-pill {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.notes-dirty {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
 .topic-groups {
   margin-top: 16px;
   display: flex;

@@ -13,6 +13,8 @@ function isSafeHttpUrl(rawUrl: string): boolean {
 export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
   const [groupByTopic, setGroupByTopic] = useState<boolean>(true);
   const [selectedTopic, setSelectedTopic] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | RowStatus>("ALL");
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [draftNotes, setDraftNotes] = useState<Record<number, string>>({});
   const [savingRowId, setSavingRowId] = useState<number | null>(null);
   const [savedRowId, setSavedRowId] = useState<number | null>(null);
@@ -23,22 +25,19 @@ export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
     [sheet.rows]
   );
 
-  // Preserve original first-appearance topic order and original row_order inside each topic.
-  const topicGroups = useMemo(() => {
-    const groups = new Map<string, SheetRow[]>();
+  const duplicateCount = useMemo(() => {
+    const seen = new Set<string>();
+    let dupes = 0;
     for (const row of sheet.rows) {
-      if (selectedTopic !== "ALL" && row.topic !== selectedTopic) {
-        continue;
-      }
-      const list = groups.get(row.topic);
-      if (list) {
-        list.push(row);
+      const normalized = row.question.trim().toLowerCase();
+      if (seen.has(normalized)) {
+        dupes += 1;
       } else {
-        groups.set(row.topic, [row]);
+        seen.add(normalized);
       }
     }
-    return Array.from(groups.entries());
-  }, [sheet.rows, selectedTopic]);
+    return dupes;
+  }, [sheet.rows]);
 
   const allTopics = useMemo(() => {
     const seen = new Set<string>();
@@ -52,12 +51,35 @@ export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
     return ordered;
   }, [sheet.rows]);
 
-  const visibleFlatRows = useMemo(() => {
-    if (selectedTopic === "ALL") {
-      return sheet.rows;
+  const filteredRows = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return sheet.rows.filter((row) => {
+      if (selectedTopic !== "ALL" && row.topic !== selectedTopic) {
+        return false;
+      }
+      if (statusFilter !== "ALL" && row.status !== statusFilter) {
+        return false;
+      }
+      if (query && !row.question.toLowerCase().includes(query) && !row.notes.toLowerCase().includes(query)) {
+        return false;
+      }
+      return true;
+    });
+  }, [sheet.rows, selectedTopic, statusFilter, searchQuery]);
+
+  // Preserve original first-appearance topic order and original row_order inside each topic.
+  const topicGroups = useMemo(() => {
+    const groups = new Map<string, SheetRow[]>();
+    for (const row of filteredRows) {
+      const list = groups.get(row.topic);
+      if (list) {
+        list.push(row);
+      } else {
+        groups.set(row.topic, [row]);
+      }
     }
-    return sheet.rows.filter((r) => r.topic === selectedTopic);
-  }, [sheet.rows, selectedTopic]);
+    return Array.from(groups.entries());
+  }, [filteredRows]);
 
   const patchRow = async (rowId: number, updates: { status?: RowStatus; notes?: string }) => {
     setSavingRowId(rowId);
@@ -93,9 +115,10 @@ export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
             <th>#</th>
             <th>Question</th>
             {showTopicColumn && <th>Topic</th>}
+            <th>Track Mode</th>
             <th>Link</th>
             <th>Status</th>
-            <th>Notes</th>
+            <th>Notes (Press Enter to Save)</th>
           </tr>
         </thead>
         <tbody>
@@ -108,7 +131,14 @@ export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
               <tr key={row.id}>
                 <td className="row-index">{row.row_order + 1}</td>
                 <td className="question-cell">{row.question}</td>
-                {showTopicColumn && <td><span className="topic-tag">{row.topic}</span></td>}
+                {showTopicColumn && (
+                  <td>
+                    <span className="topic-tag">{row.topic}</span>
+                  </td>
+                )}
+                <td>
+                  <span className="mode-pill">External • Link + Notes</span>
+                </td>
                 <td>
                   {row.link ? (
                     isSafeHttpUrl(row.link) ? (
@@ -119,7 +149,7 @@ export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
                       <span className="muted">{row.link}</span>
                     )
                   ) : (
-                    <span className="empty-cell">—</span>
+                    <span className="empty-cell">No link</span>
                   )}
                 </td>
                 <td>
@@ -139,12 +169,18 @@ export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
                   <div className="notes-cell">
                     <input
                       type="text"
-                      className="notes-input"
+                      className={`notes-input ${noteDirty ? "notes-dirty" : ""}`}
                       value={noteValue}
                       placeholder="Add approach or doubt note..."
                       onChange={(e) =>
                         setDraftNotes((prev) => ({ ...prev, [row.id]: e.target.value }))
                       }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && noteDirty && !isSaving) {
+                          e.preventDefault();
+                          void patchRow(row.id, { notes: noteValue });
+                        }
+                      }}
                     />
                     <button
                       type="button"
@@ -152,7 +188,7 @@ export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
                       disabled={isSaving || !noteDirty}
                       onClick={() => void patchRow(row.id, { notes: noteValue })}
                     >
-                      {isSaving ? "..." : savedRowId === row.id ? "Saved ✓" : "Save"}
+                      {isSaving ? "..." : savedRowId === row.id ? "Saved ✓" : noteDirty ? "Save*" : "Save"}
                     </button>
                   </div>
                 </td>
@@ -174,6 +210,7 @@ export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
           <p className="muted">
             Source: {sheet.filename} • Mapped: Question ({sheet.question_col}), Topic (
             {sheet.topic_col ?? "General"}), Link ({sheet.link_col ?? "None"})
+            {duplicateCount > 0 ? ` • ${duplicateCount} duplicate title(s) preserved` : ""}
           </p>
         </div>
 
@@ -203,9 +240,34 @@ export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
           </button>
         </div>
 
-        <label className="filter-label">
-          <span>Filter Topic:</span>
-          <select value={selectedTopic} onChange={(e) => setSelectedTopic(e.target.value)}>
+        <div className="filter-group">
+          <input
+            type="search"
+            className="search-input"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search question or notes..."
+            aria-label="Search questions or notes"
+          />
+
+          <select
+            className="compact-select"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as "ALL" | RowStatus)}
+            aria-label="Filter by status"
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="todo">Todo</option>
+            <option value="attempted">Attempted</option>
+            <option value="solved">Solved</option>
+          </select>
+
+          <select
+            className="compact-select"
+            value={selectedTopic}
+            onChange={(e) => setSelectedTopic(e.target.value)}
+            aria-label="Filter by topic"
+          >
             <option value="ALL">All Topics ({allTopics.length})</option>
             {allTopics.map((topic) => (
               <option key={topic} value={topic}>
@@ -213,7 +275,7 @@ export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
               </option>
             ))}
           </select>
-        </label>
+        </div>
       </div>
 
       {error && (
@@ -222,7 +284,11 @@ export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
         </div>
       )}
 
-      {groupByTopic ? (
+      {filteredRows.length === 0 ? (
+        <p className="muted" style={{ marginTop: 18 }}>
+          Is filter ke liye koi question nahi mila. Filter reset karke dekho.
+        </p>
+      ) : groupByTopic ? (
         <div className="topic-groups">
           {topicGroups.map(([topic, rows]) => {
             const topicSolved = rows.filter((r) => r.status === "solved").length;
@@ -240,7 +306,7 @@ export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
           })}
         </div>
       ) : (
-        renderRowsTable(visibleFlatRows, true)
+        renderRowsTable(filteredRows, true)
       )}
     </section>
   );
