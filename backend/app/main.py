@@ -1,13 +1,27 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
-from app.db import check_db_connection
+from app.db import check_db_connection, init_db
 from app.routes.sheets import router as sheets_router
 
-app = FastAPI(title="NextCode API", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Initialize tables on startup when the database is reachable."""
+    try:
+        init_db()
+    except SQLAlchemyError:
+        # Allow API startup even if PostgreSQL is offline; /health reports status.
+        pass
+    yield
+
+
+app = FastAPI(title="NextCode API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

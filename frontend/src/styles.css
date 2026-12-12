@@ -14,7 +14,7 @@ body {
 }
 
 .page {
-  max-width: 1040px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 28px 18px 48px;
 }
@@ -25,7 +25,7 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .topbar h1 {
@@ -78,6 +78,21 @@ body {
   font-size: 0.82rem;
 }
 
+.sheet-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.sheet-nav-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
@@ -86,7 +101,8 @@ body {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
-.section-header h2 {
+.section-header h2,
+.tracker-header h2 {
   margin: 0 0 4px;
   font-size: 1.18rem;
 }
@@ -115,12 +131,26 @@ body {
 }
 
 .btn-primary,
-.btn-secondary {
+.btn-secondary,
+.btn-small {
   padding: 8px 14px;
   border-radius: 8px;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+.btn-small {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  background: #f1f5f9;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+}
+
+.btn-small:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-primary {
@@ -168,24 +198,99 @@ body {
   font-size: 0.84rem;
 }
 
-.suggestions-box {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #eff6ff;
+.mapping-panel {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 10px;
   border: 1px solid #bfdbfe;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  font-size: 0.85rem;
+  background: #eff6ff;
 }
 
-.muted-label {
-  color: #1e40af;
+.mapping-panel h3 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  color: #1e3a8a;
+}
+
+.mapping-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.field input,
+.field select,
+.filter-label select {
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 0.88rem;
+}
+
+.tracker-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.progress-pill {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 0.88rem;
+}
+
+.tracker-controls {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.filter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.topic-groups {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.topic-block-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.topic-block-header h3 {
+  margin: 0;
+  font-size: 1.02rem;
 }
 
 .table-wrap {
-  margin-top: 14px;
+  margin-top: 8px;
   overflow-x: auto;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
@@ -202,9 +307,7 @@ td {
   text-align: left;
   padding: 10px 12px;
   border-bottom: 1px solid #e2e8f0;
-  vertical-align: top;
-  max-width: 320px;
-  word-break: break-word;
+  vertical-align: middle;
 }
 
 thead th {
@@ -220,6 +323,69 @@ tbody tr:last-child td {
 .row-index {
   color: #64748b;
   width: 40px;
+}
+
+.question-cell {
+  font-weight: 500;
+  min-width: 220px;
+}
+
+.topic-tag {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  font-size: 0.8rem;
+}
+
+.ext-link {
+  color: #2563eb;
+  text-decoration: none;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ext-link:hover {
+  text-decoration: underline;
+}
+
+.status-select {
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.status-todo {
+  background: #f8fafc;
+  color: #475569;
+}
+
+.status-attempted {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.status-solved {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.notes-cell {
+  display: flex;
+  gap: 6px;
+  min-width: 230px;
+}
+
+.notes-input {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  font-size: 0.84rem;
 }
 
 .empty-cell {
