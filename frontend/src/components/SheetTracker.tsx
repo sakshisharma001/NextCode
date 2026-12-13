@@ -4,13 +4,14 @@ import type { RowStatus, SheetDetail, SheetRow } from "../types/sheet";
 interface SheetTrackerProps {
   sheet: SheetDetail;
   onRowUpdated: (updatedRow: SheetRow) => void;
+  onOpenProblem: (slug: string) => void;
 }
 
 function isSafeHttpUrl(rawUrl: string): boolean {
   return /^https?:\/\//i.test(rawUrl.trim());
 }
 
-export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
+export function SheetTracker({ sheet, onRowUpdated, onOpenProblem }: SheetTrackerProps) {
   const [groupByTopic, setGroupByTopic] = useState<boolean>(true);
   const [selectedTopic, setSelectedTopic] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | RowStatus>("ALL");
@@ -137,7 +138,17 @@ export function SheetTracker({ sheet, onRowUpdated }: SheetTrackerProps) {
                   </td>
                 )}
                 <td>
-                  <span className="mode-pill">External • Link + Notes</span>
+                  {row.matched_problem_slug ? (
+                    <button
+                      type="button"
+                      className="btn-match"
+                      onClick={() => onOpenProblem(row.matched_problem_slug!)}
+                    >
+                      Matched • Open Editor
+                    </button>
+                  ) : (
+                    <span className="mode-pill">External • Link + Notes</span>
+                  )}
                 </td>
                 <td>
                   {row.link ? (

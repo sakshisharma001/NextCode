@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ProblemWorkspace } from "./components/ProblemWorkspace";
 import { SheetTracker } from "./components/SheetTracker";
 import { SheetUploadPreview } from "./components/SheetUploadPreview";
 import type { SheetDetail, SheetRow, SheetSummary } from "./types/sheet";
@@ -19,6 +20,7 @@ export default function App() {
 
   const [sheets, setSheets] = useState<SheetSummary[]>([]);
   const [activeSheet, setActiveSheet] = useState<SheetDetail | null>(null);
+  const [activeProblemSlug, setActiveProblemSlug] = useState<string | null>(null);
   const [showUploader, setShowUploader] = useState<boolean>(false);
   const [loadingSheets, setLoadingSheets] = useState<boolean>(true);
 
@@ -193,12 +195,23 @@ export default function App() {
 
       {loadingSheets && <p className="muted">Loading saved practice sheets...</p>}
 
-      {!loadingSheets && (showUploader || !activeSheet) && (
+      {!loadingSheets && activeProblemSlug && (
+        <ProblemWorkspace
+          slug={activeProblemSlug}
+          onBack={() => setActiveProblemSlug(null)}
+        />
+      )}
+
+      {!loadingSheets && !activeProblemSlug && (showUploader || !activeSheet) && (
         <SheetUploadPreview onImported={handleSheetImported} />
       )}
 
-      {!loadingSheets && !showUploader && activeSheet && (
-        <SheetTracker sheet={activeSheet} onRowUpdated={handleRowUpdated} />
+      {!loadingSheets && !activeProblemSlug && !showUploader && activeSheet && (
+        <SheetTracker
+          sheet={activeSheet}
+          onRowUpdated={handleRowUpdated}
+          onOpenProblem={(slug) => setActiveProblemSlug(slug)}
+        />
       )}
     </main>
   );

@@ -18,6 +18,10 @@ class Settings:
             "FRONTEND_ORIGIN",
             "http://localhost:5173",
         )
+        self.judge0_url: str = os.getenv(
+            "JUDGE0_URL",
+            "http://127.0.0.1:2358",
+        ).rstrip("/")
 
 
 settings = Settings()

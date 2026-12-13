@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 RowStatus = Literal["todo", "attempted", "solved"]
+SupportedLanguage = Literal["cpp", "java", "python", "javascript"]
 
 
 class SuggestedMapping(BaseModel):
@@ -39,6 +40,7 @@ class SheetRowResponse(BaseModel):
     status: RowStatus
     notes: str
     updated_at: datetime
+    matched_problem_slug: str | None = None
 
 
 class SheetSummaryResponse(BaseModel):
@@ -74,3 +76,68 @@ class SheetRowUpdateRequest(BaseModel):
 
     status: RowStatus | None = None
     notes: str | None = Field(default=None, max_length=5000)
+
+
+class ProblemExampleResponse(BaseModel):
+    input: str
+    output: str
+    explanation: str
+
+
+class ProblemDetailResponse(BaseModel):
+    """Verified problem specification, 4-language starter code, and saved drafts."""
+
+    slug: str
+    title: str
+    difficulty: str
+    topic: str
+    statement: str
+    constraints: list[str]
+    examples: list[ProblemExampleResponse]
+    starter_code: dict[SupportedLanguage, str]
+    drafts: dict[SupportedLanguage, str]
+    sample_stdin: str
+
+
+class DraftSaveRequest(BaseModel):
+    code: str = Field(max_length=50000)
+
+
+class DraftResponse(BaseModel):
+    problem_slug: str
+    language: SupportedLanguage
+    code: str
+    updated_at: datetime
+
+
+class RunnerLanguageInfo(BaseModel):
+    language: SupportedLanguage
+    judge0_id: int | None
+    judge0_name: str | None
+    verified_on_runner: bool
+
+
+class LanguagesStatusResponse(BaseModel):
+    runner_url: str
+    runner_reachable: bool
+    detail: str | None = None
+    languages: list[RunnerLanguageInfo]
+
+
+class ExecutionRunRequest(BaseModel):
+    language: SupportedLanguage
+    source_code: str = Field(min_length=1, max_length=50000)
+    stdin: str = Field(default="", max_length=20000)
+
+
+class ExecutionRunResponse(BaseModel):
+    language: SupportedLanguage
+    judge0_language_id: int
+    judge0_language_name: str
+    status_id: int
+    status_description: str
+    stdout: str
+    stderr: str
+    compile_output: str
+    time: str | None = None
+    memory: int | None = None

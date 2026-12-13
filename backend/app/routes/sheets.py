@@ -14,9 +14,30 @@ from app.schemas import (
     SheetRowUpdateRequest,
     SheetSummaryResponse,
 )
+from app.services.problem_matcher import match_problem_slug
 from app.services.sheet_parser import MAX_SHEET_BYTES, SheetParseError, parse_sheet_bytes
 
 router = APIRouter(prefix="/sheets", tags=["sheets"])
+
+
+def _serialize_row(row: SheetRow) -> SheetRowResponse:
+    item = SheetRowResponse.model_validate(row)
+    item.matched_problem_slug = match_problem_slug(row.question, row.link)
+    return item
+
+
+def _serialize_sheet(sheet: Sheet) -> SheetDetailResponse:
+    return SheetDetailResponse(
+        id=sheet.id,
+        title=sheet.title,
+        filename=sheet.filename,
+        file_type=sheet.file_type,
+        question_col=sheet.question_col,
+        topic_col=sheet.topic_col,
+        link_col=sheet.link_col,
+        created_at=sheet.created_at,
+        rows=[_serialize_row(r) for r in sheet.rows],
+    )
 
 
 def _raise_db_unavailable(exc: SQLAlchemyError) -> None:
@@ -128,7 +149,7 @@ async def import_sheet(
         db.rollback()
         _raise_db_unavailable(exc)
 
-    return SheetDetailResponse.model_validate(sheet)
+    return _serialize_sheet(sheet)
 
 
 @router.get("", response_model=list[SheetSummaryResponse])
@@ -167,7 +188,7 @@ def get_sheet(sheet_id: int, db: Session = Depends(get_db)) -> SheetDetailRespon
 
     if sheet is None:
         raise HTTPException(status_code=404, detail="Sheet not found.")
-    return SheetDetailResponse.model_validate(sheet)
+    return _serialize_sheet(sheet)
 
 
 @router.patch("/rows/{row_id}", response_model=SheetRowResponse)
@@ -196,4 +217,4 @@ def update_sheet_row(
         db.rollback()
         _raise_db_unavailable(exc)
 
-    return SheetRowResponse.model_validate(row)
+    return _serialize_row(row)

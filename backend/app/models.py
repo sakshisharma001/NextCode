@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -55,3 +55,18 @@ class SheetRow(Base):
     )
 
     sheet: Mapped["Sheet"] = relationship(back_populates="rows")
+
+
+class CodeDraft(Base):
+    """Stores per-problem, per-language editor code drafts across refreshes."""
+
+    __tablename__ = "code_drafts"
+    __table_args__ = (UniqueConstraint("problem_slug", "language", name="uq_draft_problem_lang"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    problem_slug: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    language: Mapped[str] = mapped_column(String(32), nullable=False)
+    code: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )

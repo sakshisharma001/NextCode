@@ -7,6 +7,8 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
 from app.db import check_db_connection, init_db
+from app.routes.execution import router as execution_router
+from app.routes.problems import router as problems_router
 from app.routes.sheets import router as sheets_router
 
 
@@ -32,6 +34,8 @@ app.add_middleware(
 )
 
 app.include_router(sheets_router)
+app.include_router(problems_router)
+app.include_router(execution_router)
 
 
 @app.get("/health")

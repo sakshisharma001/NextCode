@@ -1,4 +1,5 @@
 export type RowStatus = "todo" | "attempted" | "solved";
+export type SupportedLanguage = "cpp" | "java" | "python" | "javascript";
 
 export interface SuggestedMapping {
   question: string | null;
@@ -25,6 +26,7 @@ export interface SheetRow {
   status: RowStatus;
   notes: string;
   updated_at: string;
+  matched_problem_slug?: string | null;
 }
 
 export interface SheetSummary {
@@ -47,4 +49,50 @@ export interface SheetDetail {
   link_col: string | null;
   created_at: string;
   rows: SheetRow[];
+}
+
+export interface ProblemExample {
+  input: string;
+  output: string;
+  explanation: string;
+}
+
+export interface ProblemDetail {
+  slug: string;
+  title: string;
+  difficulty: string;
+  topic: string;
+  statement: string;
+  constraints: string[];
+  examples: ProblemExample[];
+  starter_code: Record<SupportedLanguage, string>;
+  drafts: Record<SupportedLanguage, string>;
+  sample_stdin: string;
+}
+
+export interface RunnerLanguageInfo {
+  language: SupportedLanguage;
+  judge0_id: number | null;
+  judge0_name: string | null;
+  verified_on_runner: boolean;
+}
+
+export interface LanguagesStatusResponse {
+  runner_url: string;
+  runner_reachable: boolean;
+  detail?: string | null;
+  languages: RunnerLanguageInfo[];
+}
+
+export interface ExecutionRunResult {
+  language: SupportedLanguage;
+  judge0_language_id: number;
+  judge0_language_name: string;
+  status_id: number;
+  status_description: string;
+  stdout: string;
+  stderr: string;
+  compile_output: string;
+  time?: string | null;
+  memory?: number | null;
 }
