@@ -1,60 +1,52 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="bgGrad" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#27272A"/>
-      <stop offset="55%" stop-color="#141418"/>
-      <stop offset="100%" stop-color="#0B0B0E"/>
+    <linearGradient id="bg" x1="8" y1="8" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#232329"/>
+      <stop offset="100%" stop-color="#0E0E12"/>
     </linearGradient>
-    <linearGradient id="borderGlow" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFA116" stop-opacity="0.65"/>
+    <linearGradient id="rim" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFA116" stop-opacity="0.55"/>
       <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.14"/>
       <stop offset="100%" stop-color="#2CBB5D" stop-opacity="0.55"/>
     </linearGradient>
-    <linearGradient id="amberRibbon" x1="36" y1="28" x2="92" y2="96" gradientUnits="userSpaceOnUse">
+    <linearGradient id="amberArrow" x1="58" y1="34" x2="102" y2="94" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFD166"/>
-      <stop offset="55%" stop-color="#FFA116"/>
-      <stop offset="100%" stop-color="#FF6B00"/>
+      <stop offset="60%" stop-color="#FFA116"/>
+      <stop offset="100%" stop-color="#FF7A00"/>
     </linearGradient>
-    <linearGradient id="greenChevron" x1="70" y1="30" x2="104" y2="96" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#4ADE80"/>
-      <stop offset="100%" stop-color="#16A34A"/>
-    </linearGradient>
-    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#000000" flood-opacity="0.55"/>
-    </filter>
   </defs>
 
-  <!-- Outer squircle with subtle gradient rim -->
-  <rect x="2" y="2" width="124" height="124" rx="30" fill="url(#bgGrad)" stroke="url(#borderGlow)" stroke-width="2.5"/>
+  <!-- Rounded Squircle Base -->
+  <rect x="3" y="3" width="122" height="122" rx="28" fill="url(#bg)" stroke="url(#rim)" stroke-width="2.5"/>
 
-  <!-- Subtle dark grid accent in corner -->
-  <circle cx="96" cy="30" r="24" fill="#FFA116" fill-opacity="0.06"/>
-  <circle cx="32" cy="96" r="22" fill="#2CBB5D" fill-opacity="0.06"/>
+  <!-- Left: Practice Sheet Card -->
+  <rect x="22" y="28" width="44" height="72" rx="10" fill="#1C1C22" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2.5"/>
+  <!-- Sheet Header Tab -->
+  <rect x="28" y="36" width="22" height="5.5" rx="2.75" fill="#9CA3AF"/>
+  <!-- Row 1: Solved (Green check dot + bar) -->
+  <circle cx="32" cy="53" r="4.5" fill="#2CBB5D"/>
+  <rect x="41" y="50" width="19" height="6" rx="3" fill="#2CBB5D" fill-opacity="0.85"/>
+  <!-- Row 2: Active Coding (Amber dot + bar) -->
+  <circle cx="32" cy="69" r="4.5" fill="#FFA116"/>
+  <rect x="41" y="66" width="19" height="6" rx="3" fill="#FFA116"/>
+  <!-- Row 3: Next / Todo -->
+  <circle cx="32" cy="85" r="4.5" fill="#52525B"/>
+  <rect x="41" y="82" width="15" height="6" rx="3" fill="#52525B"/>
 
-  <!-- Left pillar + fold (white platinum) forming left of N & < -->
+  <!-- Right: Forward Code Chevron '>' + '/' emerging from the Sheet (Next + Code) -->
   <path
-    d="M31 94V38C31 33.5 36.2 31.1 39.6 34.1L52 45V94C52 96.8 49.8 99 47 99H36C33.2 99 31 96.8 31 94Z"
-    fill="#F4F4F5"
-    filter="url(#softGlow)"
+    d="M72 38L98 64L72 90"
+    stroke="url(#amberArrow)"
+    stroke-width="11"
+    stroke-linecap="round"
+    stroke-linejoin="round"
   />
-
-  <!-- Diagonal momentum bridge (Amber Gold) forming N's slash & forward energy -->
+  <!-- Green upward Growth/Twist arrow above '>' -->
   <path
-    d="M36 33.5C38.8 30.8 43.3 31 45.8 33.9L89.5 85.5C92.5 89 90 94.5 85.4 94.5H77.2C74.5 94.5 72 93.3 70.3 91.2L35.4 49.8C32.2 46 32.5 36.8 36 33.5Z"
-    fill="url(#amberRibbon)"
-    filter="url(#softGlow)"
-  />
-
-  <!-- Right pillar + forward '>' arrow tip (Emerald Green) -->
-  <path
-    d="M76 34C76 31.2 78.2 29 81 29H90C92.8 29 95 31.2 95 34V61.5L103.6 70.2C105.6 72.2 105.6 75.5 103.6 77.5L95 86.2V94C95 96.8 92.8 99 90 99H81C78.2 99 76 96.8 76 94V34Z"
-    fill="url(#greenChevron)"
-    filter="url(#softGlow)"
-  />
-
-  <!-- Signature spark diamond at top-right -->
-  <path
-    d="M99 20L101.2 25.8L107 28L101.2 30.2L99 36L96.8 30.2L91 28L96.8 25.8L99 20Z"
-    fill="#FFD166"
+    d="M84 36L104 26M104 26L99 42M104 26L88 26"
+    stroke="#2CBB5D"
+    stroke-width="6.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
   />
 </svg>
