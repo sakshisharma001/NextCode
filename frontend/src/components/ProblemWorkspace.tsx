@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
+import {
+  ArrowLeft,
+  Clock,
+  HelpCircle,
+  Pause,
+  Play,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Zap,
+} from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { InterviewTwistPanel } from "./InterviewTwistPanel";
 import type {
@@ -37,6 +48,34 @@ const MONACO_LANGUAGE_MAP: Record<SupportedLanguage, string> = {
   javascript: "javascript",
 };
 
+const DRY_RUN_ARRAYS: Record<string, string[]> = {
+  "minimum-size-subarray-sum": ["2", "3", "1", "2", "4", "3"],
+  "two-sum": ["3", "2", "4"],
+  "best-time-to-buy-and-sell-stock": ["7", "1", "5", "3", "6", "4"],
+  "binary-search": ["-1", "0", "3", "5", "9", "12"],
+  "valid-parentheses": ["(", "]"],
+  "climbing-stairs": ["1", "2", "3"],
+};
+
+function extractDryRunCells(failingInput: string | undefined, slug: string): string[] {
+  if (failingInput) {
+    const lines = failingInput
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      const tokens = lines[i].split(/\s+/);
+      if (tokens.length > 1 && tokens.every((t) => /^-?\d+$/.test(t))) {
+        return tokens.slice(0, 12);
+      }
+    }
+    if (lines.length === 1 && lines[0].length > 1 && lines[0].length <= 12 && !/\d/.test(lines[0])) {
+      return lines[0].split("");
+    }
+  }
+  return DRY_RUN_ARRAYS[slug] ?? ["2", "3", "1", "2", "4", "3"];
+}
+
 export function ProblemWorkspace({
   slug,
   sheetRowId = null,
@@ -73,6 +112,7 @@ export function ProblemWorkspace({
 
   const [dryRunSteps, setDryRunSteps] = useState<DryRunStep[]>([]);
   const [dryRunIdx, setDryRunIdx] = useState<number>(0);
+  const [dryRunPlaying, setDryRunPlaying] = useState<boolean>(false);
   const [selection, setSelection] = useState<{
     startLine: number;
     endLine: number;
@@ -97,7 +137,26 @@ export function ProblemWorkspace({
     setElapsedSeconds(0);
     setTimerActive(true);
     setDoubtsCount(0);
+    setDryRunPlaying(false);
   }, [slug]);
+
+  useEffect(() => {
+    if (!dryRunPlaying || dryRunSteps.length === 0) return;
+    if (dryRunIdx >= dryRunSteps.length - 1) {
+      setDryRunPlaying(false);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setDryRunIdx((idx) => {
+        if (idx >= dryRunSteps.length - 1) {
+          setDryRunPlaying(false);
+          return idx;
+        }
+        return idx + 1;
+      });
+    }, 900);
+    return () => window.clearInterval(id);
+  }, [dryRunPlaying, dryRunIdx, dryRunSteps.length]);
 
   useEffect(() => {
     if (!timerActive) return;
@@ -159,6 +218,7 @@ export function ProblemWorkspace({
         const data = (await res.json()) as { steps: DryRunStep[] };
         setDryRunSteps(data.steps);
         setDryRunIdx(0);
+        setDryRunPlaying(false);
       }
     } catch {
       // Optional.
@@ -363,6 +423,7 @@ export function ProblemWorkspace({
   const currentLangInfo = runnerStatus?.languages.find((l) => l.language === language);
   const busy = running || submitting;
   const activeStep = dryRunSteps[dryRunIdx];
+  const dryRunCells = extractDryRunCells(submitResult?.failing_input, slug);
   const mins = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
   const secs = String(elapsedSeconds % 60).padStart(2, "0");
 
@@ -371,7 +432,7 @@ export function ProblemWorkspace({
       <div className="ide-topbar">
         <div className="btn-row">
           <button type="button" className="btn btn-soft btn-sm" onClick={onBack}>
-            ← Problem List
+            <ArrowLeft size={14} /> Problem List
           </button>
           <span style={{ fontWeight: 700 }}>{problem.title}</span>
           <span className={problem.difficulty === "Easy" ? "diff-easy" : "diff-medium"}>
@@ -381,15 +442,17 @@ export function ProblemWorkspace({
 
         <div className="btn-row">
           <button type="button" className="btn btn-soft btn-sm" disabled={busy} onClick={() => void handleRun()}>
-            {running ? "Running..." : "▶ Run"}
+            <Play size={13} /> {running ? "Running..." : "Run"}
           </button>
           <button type="button" className="btn btn-green btn-sm" disabled={busy} onClick={() => void handleSubmit()}>
-            {submitting ? "Judging..." : "Submit"}
+            <Send size={13} /> {submitting ? "Judging..." : "Submit"}
           </button>
         </div>
 
         <div className="btn-row">
-          <span className="badge">⏱ {mins}:{secs}</span>
+          <span className="badge" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <Clock size={12} /> {mins}:{secs}
+          </span>
           {doubtsCount > 0 && <span className="badge badge-blue">Doubts: {doubtsCount}</span>}
           <span className="status-pill" title={runnerStatus?.detail ?? undefined}>
             <span className={runnerStatus?.runner_reachable ? "dot dot-green" : "dot dot-amber"} />
@@ -422,8 +485,9 @@ export function ProblemWorkspace({
                 type="button"
                 className={leftTab === "twist" ? "seg-btn seg-btn-active" : "seg-btn"}
                 onClick={() => setLeftTab("twist")}
+                style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
               >
-                ⚡ Interview Twist
+                <Zap size={13} /> Interview Twist
               </button>
             </div>
             <span className="badge">{problem.topic}</span>
@@ -561,7 +625,7 @@ export function ProblemWorkspace({
                 disabled={askingDoubt}
                 onClick={() => void handleAskDoubt()}
               >
-                {askingDoubt ? "..." : "Ask Doubt"}
+                <HelpCircle size={13} /> {askingDoubt ? "..." : "Ask Doubt"}
               </button>
             </div>
           </section>
@@ -588,8 +652,9 @@ export function ProblemWorkspace({
                     type="button"
                     className={consoleTab === "dryrun" ? "seg-btn seg-btn-active" : "seg-btn"}
                     onClick={() => setConsoleTab("dryrun")}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
                   >
-                    Dry Run
+                    <Sparkles size={13} /> Visual Dry Run
                   </button>
                 )}
                 {approachReview && (
@@ -623,6 +688,11 @@ export function ProblemWorkspace({
                       </button>
                     )}
                   </div>
+                  {selection.selectedCode.trim() && (
+                    <pre className="code-pre" style={{ marginBottom: 6 }}>
+                      {selection.selectedCode.trim()}
+                    </pre>
+                  )}
                   <div>{doubtResult.explanation}</div>
                   <div style={{ marginTop: 4 }}><strong>Tip:</strong> {doubtResult.tip}</div>
                 </div>
@@ -682,11 +752,73 @@ export function ProblemWorkspace({
                   <div className="toolbar">
                     <strong>Step {dryRunIdx + 1} / {dryRunSteps.length}</strong>
                     <div className="btn-row">
-                      <button type="button" className="btn btn-soft btn-sm" disabled={dryRunIdx === 0} onClick={() => setDryRunIdx((i) => Math.max(0, i - 1))}>Prev</button>
-                      <button type="button" className="btn btn-soft btn-sm" disabled={dryRunIdx >= dryRunSteps.length - 1} onClick={() => setDryRunIdx((i) => Math.min(dryRunSteps.length - 1, i + 1))}>Next</button>
-                      <button type="button" className="btn btn-soft btn-sm" onClick={() => setDryRunIdx(0)}>Reset</button>
+                      <button
+                        type="button"
+                        className={dryRunPlaying ? "btn btn-amber btn-sm" : "btn btn-green btn-sm"}
+                        onClick={() => {
+                          if (!dryRunPlaying && dryRunIdx >= dryRunSteps.length - 1) setDryRunIdx(0);
+                          setDryRunPlaying((p) => !p);
+                        }}
+                      >
+                        {dryRunPlaying ? <Pause size={13} /> : <Play size={13} />}
+                        {dryRunPlaying ? "Pause" : "Auto-Play"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-soft btn-sm"
+                        disabled={dryRunIdx === 0}
+                        onClick={() => {
+                          setDryRunPlaying(false);
+                          setDryRunIdx((i) => Math.max(0, i - 1));
+                        }}
+                      >
+                        Prev
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-soft btn-sm"
+                        disabled={dryRunIdx >= dryRunSteps.length - 1}
+                        onClick={() => {
+                          setDryRunPlaying(false);
+                          setDryRunIdx((i) => Math.min(dryRunSteps.length - 1, i + 1));
+                        }}
+                      >
+                        Next
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-soft btn-sm"
+                        onClick={() => {
+                          setDryRunPlaying(false);
+                          setDryRunIdx(0);
+                        }}
+                      >
+                        <RotateCcw size={13} /> Reset
+                      </button>
                     </div>
                   </div>
+
+                  <div className="array-strip">
+                    {dryRunCells.map((cell, idx) => {
+                      const inWindow =
+                        idx >= Math.min(activeStep.left, activeStep.right) &&
+                        idx <= Math.max(activeStep.left, activeStep.right);
+                      const isL = idx === activeStep.left;
+                      const isR = idx === activeStep.right;
+                      return (
+                        <div key={`${idx}-${cell}`} className="array-cell-wrap">
+                          <div className={inWindow ? "array-cell array-cell-active" : "array-cell"}>
+                            {cell}
+                          </div>
+                          <div className="pointer-tags">
+                            {isL && <span className="ptr-tag ptr-l">L</span>}
+                            {isR && <span className="ptr-tag ptr-r">R</span>}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
                   <div className="btn-row" style={{ marginBottom: 6 }}>
                     <span className="badge">left: {activeStep.left}</span>
                     <span className="badge">right: {activeStep.right}</span>

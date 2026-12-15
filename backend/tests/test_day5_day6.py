@@ -12,11 +12,13 @@ from app.models import Base, User
 from app.routes.execution import get_runner_languages, run_code
 from app.routes.problems import get_problem_detail, save_code_draft
 from app.schemas import DraftSaveRequest, ExecutionRunRequest
+from app.services.judge0_client import _LANGUAGE_CACHE
 from app.services.problem_matcher import match_problem_slug
 
 
 class Day5AndDay6Tests(unittest.TestCase):
     def setUp(self) -> None:
+        _LANGUAGE_CACHE.clear()
         self.engine = create_engine(
             "sqlite:///:memory:",
             connect_args={"check_same_thread": False},

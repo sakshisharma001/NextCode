@@ -17,6 +17,7 @@ TARGET_LANGUAGE_MATCHERS: dict[SupportedLanguage, tuple[str, ...]] = {
     "python": ("Python (3", "Python 3"),
     "javascript": ("JavaScript (Node.js", "Node.js"),
 }
+_LANGUAGE_CACHE: dict[str, LanguagesStatusResponse] = {}
 
 
 class Judge0UnavailableError(RuntimeError):
@@ -58,15 +59,19 @@ def _match_judge0_language(
     return None
 
 
-def fetch_runner_languages(base_url: str | None = None) -> LanguagesStatusResponse:
+def fetch_runner_languages(base_url: str | None = None, use_cache: bool = False) -> LanguagesStatusResponse:
     """Query the live Judge0 /languages endpoint and verify our 4 target languages."""
     url = (base_url or settings.judge0_url).rstrip("/")
+    if use_cache and url in _LANGUAGE_CACHE and _LANGUAGE_CACHE[url].runner_reachable:
+        return _LANGUAGE_CACHE[url]
+
     try:
-        with httpx.Client(timeout=5.0) as client:
+        with httpx.Client(timeout=8.0) as client:
             resp = client.get(f"{url}/languages")
             resp.raise_for_status()
             available = resp.json()
     except (httpx.HTTPError, ValueError) as exc:
+        _LANGUAGE_CACHE.pop(url, None)
         return LanguagesStatusResponse(
             runner_url=url,
             runner_reachable=False,
@@ -94,11 +99,13 @@ def fetch_runner_languages(base_url: str | None = None) -> LanguagesStatusRespon
             )
         )
 
-    return LanguagesStatusResponse(
+    result = LanguagesStatusResponse(
         runner_url=url,
         runner_reachable=True,
         languages=infos,
     )
+    _LANGUAGE_CACHE[url] = result
+    return result
 
 
 def execute_on_judge0(
@@ -109,7 +116,7 @@ def execute_on_judge0(
 ) -> ExecutionRunResponse:
     """Submit code to the isolated Judge0 runner and return normalized output."""
     url = (base_url or settings.judge0_url).rstrip("/")
-    status_info = fetch_runner_languages(url)
+    status_info = fetch_runner_languages(url, use_cache=True)
     if not status_info.runner_reachable:
         raise Judge0UnavailableError(
             status_info.detail or f"Judge0 runner unreachable at {url}."
@@ -130,7 +137,7 @@ def execute_on_judge0(
     }
 
     try:
-        with httpx.Client(timeout=20.0) as client:
+        with httpx.Client(timeout=30.0) as client:
             resp = client.post(
                 f"{url}/submissions?base64_encoded=true&wait=true",
                 json=payload,

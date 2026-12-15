@@ -130,8 +130,7 @@ class Day7AndDay8Tests(unittest.TestCase):
 
         problem = get_problem("minimum-size-subarray-sum")
         assert problem is not None
-        expected_outputs = [tc.expected_output for tc in problem.test_cases]
-        calls = iter(expected_outputs)
+        expected_by_stdin = {tc.stdin: tc.expected_output for tc in problem.test_cases}
 
         def fake_judge0(language, source_code, stdin=""):
             return ExecutionRunResponse(
@@ -140,7 +139,7 @@ class Day7AndDay8Tests(unittest.TestCase):
                 judge0_language_name="Python (3.8.1)",
                 status_id=3,
                 status_description="Accepted",
-                stdout=next(calls) + "\n",
+                stdout=expected_by_stdin[stdin] + "\n",
                 stderr="",
                 compile_output="",
             )

@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -94,18 +95,25 @@ def submit_code(
     actual_output = ""
     error_output = ""
 
-    for tc in problem.test_cases:
-        try:
-            result = execute_on_judge0(
-                language=payload.language,
-                source_code=wrapped_code,
-                stdin=tc.stdin,
+    try:
+        workers = max(1, min(6, len(problem.test_cases)))
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            results = list(
+                executor.map(
+                    lambda tc: execute_on_judge0(
+                        language=payload.language,
+                        source_code=wrapped_code,
+                        stdin=tc.stdin,
+                    ),
+                    problem.test_cases,
+                )
             )
-        except Judge0UnavailableError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
-        except Judge0ExecutionError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Judge0UnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Judge0ExecutionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    for tc, result in zip(problem.test_cases, results):
         if result.status_id != 3:
             verdict = _normalize_verdict(result.status_id, result.status_description)
             failing_input = tc.display_input
