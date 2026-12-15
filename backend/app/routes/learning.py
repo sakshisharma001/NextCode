@@ -1,13 +1,22 @@
+from datetime import date, datetime, timedelta, timezone
+import json
+import random
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.data.problem_bank import get_problem
+from app.data.problem_bank import PROBLEM_BANK, get_problem
+from app.data.weekly_questions import WEEKLY_QUESTION_BANK
 from app.db import get_db
-from app.models import Sheet, Submission, TwistAttempt, User
+from app.models import Sheet, SheetRow, Submission, TwistAttempt, User, WeeklyTestAttempt
 from app.schemas import (
+    ActivityDay,
+    ProfileResponse,
+    ProfileSubmissionItem,
     RevisionTaskResponse,
+    RewardBadge,
     StudentMasteryRow,
     TeacherInsightsResponse,
     Twist1CheckRequest,
@@ -15,6 +24,13 @@ from app.schemas import (
     Twist2BreakRequest,
     Twist2BreakResponse,
     TwistSpecResponse,
+    UserResponse,
+    WeeklyHistoryItem,
+    WeeklyQuestionItem,
+    WeeklyQuestionVerdict,
+    WeeklyTestResponse,
+    WeeklyTestSubmitRequest,
+    WeeklyTestSubmitResponse,
 )
 from app.services.auth_service import get_current_user, require_teacher
 from app.services.code_wrappers import wrap_user_code
@@ -23,6 +39,7 @@ from app.services.judge0_client import (
     Judge0UnavailableError,
     execute_on_judge0,
 )
+from app.services.problem_matcher import match_problem_slug
 
 router = APIRouter(prefix="/learning", tags=["learning"])
 
@@ -572,4 +589,370 @@ def get_teacher_insights(
         twist2_adapted_count=t2_cnt,
         weakest_concept=weakest,
         students=students,
+    )
+
+
+def _current_week_key() -> str:
+    iso = datetime.now(timezone.utc).isocalendar()
+    return f"{iso.year}-W{iso.week:02d}"
+
+
+def _collect_user_solved_slugs(db: Session, user_id: int) -> set[str]:
+    solved: set[str] = set()
+    accepted_subs = db.scalars(
+        select(Submission.problem_slug).where(
+            Submission.user_id == user_id,
+            Submission.verdict == "Accepted",
+        )
+    ).all()
+    solved.update(accepted_subs)
+
+    twist_solved = db.scalars(
+        select(TwistAttempt.problem_slug).where(
+            TwistAttempt.user_id == user_id,
+            TwistAttempt.base_solved.is_(True),
+        )
+    ).all()
+    solved.update(twist_solved)
+
+    rows = db.execute(
+        select(SheetRow.question, SheetRow.link, SheetRow.status)
+        .join(Sheet, SheetRow.sheet_id == Sheet.id)
+        .where(Sheet.user_id == user_id, SheetRow.status == "solved")
+    ).all()
+    for question, link, _ in rows:
+        slug = match_problem_slug(question, link)
+        if slug:
+            solved.add(slug)
+    return solved
+
+
+@router.get("/weekly-test", response_model=WeeklyTestResponse)
+def get_weekly_test(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> WeeklyTestResponse:
+    """Build a randomized Weekly Revision Test prioritizing problems the student already solved."""
+    solved_slugs: set[str] = set()
+    try:
+        solved_slugs = _collect_user_solved_slugs(db, current_user.id)
+    except SQLAlchemyError:
+        pass
+
+    solved_pool = [q for q in WEEKLY_QUESTION_BANK if q.problem_slug in solved_slugs]
+    warmup_pool = [q for q in WEEKLY_QUESTION_BANK if q.problem_slug not in solved_slugs]
+
+    random.shuffle(solved_pool)
+    random.shuffle(warmup_pool)
+
+    chosen = solved_pool[:4]
+    if len(chosen) < 4:
+        chosen.extend(warmup_pool[: 4 - len(chosen)])
+
+    items: list[WeeklyQuestionItem] = []
+    for q in chosen:
+        opts = list(q.options)
+        random.shuffle(opts)
+        pool_label = "Your Solved Pool" if q.problem_slug in solved_slugs else "Sheet Practice Warmup"
+        items.append(
+            WeeklyQuestionItem(
+                question_id=q.question_id,
+                problem_slug=q.problem_slug,
+                problem_title=q.problem_title,
+                topic=q.topic,
+                difficulty=q.difficulty,
+                kind=q.kind,
+                source_pool=pool_label,
+                prompt=q.prompt,
+                options=opts,
+            )
+        )
+
+    return WeeklyTestResponse(
+        week_key=_current_week_key(),
+        solved_pool_count=len(solved_slugs),
+        reward_coins_max=len(items) * 20 + 40,
+        questions=items,
+    )
+
+
+@router.post("/weekly-test/submit", response_model=WeeklyTestSubmitResponse)
+def submit_weekly_test(
+    payload: WeeklyTestSubmitRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> WeeklyTestSubmitResponse:
+    """Grade Weekly Revision Test answers, award Coins/XP, and persist attempt."""
+    spec_map = {q.question_id: q for q in WEEKLY_QUESTION_BANK}
+    if not payload.answers:
+        raise HTTPException(status_code=400, detail="Please answer at least one question before submitting.")
+
+    results: list[WeeklyQuestionVerdict] = []
+    correct_count = 0
+    for ans in payload.answers:
+        spec = spec_map.get(ans.question_id)
+        if spec is None:
+            raise HTTPException(status_code=404, detail=f"Unknown question_id: {ans.question_id}")
+        is_ok = ans.selected_option.strip() == spec.correct_option
+        if is_ok:
+            correct_count += 1
+        results.append(
+            WeeklyQuestionVerdict(
+                question_id=spec.question_id,
+                problem_slug=spec.problem_slug,
+                problem_title=spec.problem_title,
+                selected_option=ans.selected_option,
+                correct_option=spec.correct_option,
+                is_correct=is_ok,
+                explanation=spec.explanation,
+            )
+        )
+
+    total = len(results)
+    pct = round((correct_count / total) * 100)
+    bonus = pct >= 75
+    coins = correct_count * 20 + (40 if bonus else 0)
+    xp = correct_count * 35 + (60 if bonus else 15)
+    reward_title = (
+        "Weekly Gold Chest Unlocked!"
+        if pct == 100
+        else "Pattern Mastery Chest Unlocked!"
+        if bonus
+        else "Weekly Warmup Completed"
+    )
+    week_key = _current_week_key()
+
+    try:
+        attempt = WeeklyTestAttempt(
+            user_id=current_user.id,
+            week_key=week_key,
+            question_count=total,
+            correct_count=correct_count,
+            coins_earned=coins,
+            xp_earned=xp,
+            summary_json=json.dumps(
+                [{"q": r.question_id, "ok": r.is_correct} for r in results]
+            ),
+        )
+        db.add(attempt)
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Database is unavailable. Please ensure PostgreSQL is running.",
+        ) from exc
+
+    return WeeklyTestSubmitResponse(
+        week_key=week_key,
+        question_count=total,
+        correct_count=correct_count,
+        score_percent=pct,
+        coins_earned=coins,
+        xp_earned=xp,
+        bonus_unlocked=bonus,
+        reward_title=reward_title,
+        results=results,
+    )
+
+
+def _compute_streak_days(active_dates: set[date]) -> int:
+    if not active_dates:
+        return 0
+    today = datetime.now(timezone.utc).date()
+    cursor = today if today in active_dates else (today - timedelta(days=1))
+    streak = 0
+    while cursor in active_dates:
+        streak += 1
+        cursor -= timedelta(days=1)
+    return streak
+
+
+@router.get("/profile", response_model=ProfileResponse)
+def get_user_profile(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ProfileResponse:
+    """Return LeetCode-style profile metrics, heatmap, badges, and reward totals."""
+    submissions = list(
+        db.scalars(
+            select(Submission)
+            .where(Submission.user_id == current_user.id)
+            .order_by(Submission.created_at.desc(), Submission.id.desc())
+        ).all()
+    )
+    twist_attempts = list(
+        db.scalars(
+            select(TwistAttempt).where(TwistAttempt.user_id == current_user.id)
+        ).all()
+    )
+    weekly_attempts = list(
+        db.scalars(
+            select(WeeklyTestAttempt)
+            .where(WeeklyTestAttempt.user_id == current_user.id)
+            .order_by(WeeklyTestAttempt.created_at.desc(), WeeklyTestAttempt.id.desc())
+        ).all()
+    )
+    sheet_rows = db.execute(
+        select(SheetRow.question, SheetRow.link, SheetRow.status)
+        .join(Sheet, SheetRow.sheet_id == Sheet.id)
+        .where(Sheet.user_id == current_user.id)
+    ).all()
+
+    solved_slugs: set[str] = set()
+    accepted_langs: set[str] = set()
+    lang_counts: dict[str, int] = {"python": 0, "cpp": 0, "java": 0, "javascript": 0}
+    day_counts: dict[date, int] = {}
+
+    for sub in submissions:
+        day = sub.created_at.date() if sub.created_at else datetime.now(timezone.utc).date()
+        day_counts[day] = day_counts.get(day, 0) + 1
+        if sub.language in lang_counts and sub.verdict == "Accepted":
+            lang_counts[sub.language] += 1
+            accepted_langs.add(sub.language)
+            solved_slugs.add(sub.problem_slug)
+
+    sheet_total = len(sheet_rows)
+    sheet_solved = sum(1 for _, _, st in sheet_rows if st == "solved")
+    for question, link, status in sheet_rows:
+        if status == "solved":
+            matched = match_problem_slug(question, link)
+            if matched:
+                solved_slugs.add(matched)
+
+    t1_count = sum(1 for t in twist_attempts if t.twist1_passed)
+    t2_count = sum(1 for t in twist_attempts if t.twist2_adapted)
+    for t in twist_attempts:
+        if t.base_solved:
+            solved_slugs.add(t.problem_slug)
+        day = t.updated_at.date() if t.updated_at else datetime.now(timezone.utc).date()
+        day_counts[day] = day_counts.get(day, 0) + 1
+
+    weekly_coins = sum(w.coins_earned for w in weekly_attempts)
+    weekly_xp = sum(w.xp_earned for w in weekly_attempts)
+    for w in weekly_attempts:
+        day = w.created_at.date() if w.created_at else datetime.now(timezone.utc).date()
+        day_counts[day] = day_counts.get(day, 0) + 1
+
+    easy_solved = sum(
+        1 for slug in solved_slugs if slug in PROBLEM_BANK and PROBLEM_BANK[slug].difficulty == "Easy"
+    )
+    medium_solved = sum(
+        1 for slug in solved_slugs if slug in PROBLEM_BANK and PROBLEM_BANK[slug].difficulty == "Medium"
+    )
+    solved_total = max(len(solved_slugs), sheet_solved)
+
+    badges = [
+        RewardBadge(
+            id="first-solve",
+            title="First Solve",
+            description="Solve your first DSA problem on NextCode",
+            unlocked=solved_total >= 1,
+            reward_coins=25,
+        ),
+        RewardBadge(
+            id="pattern-spotter",
+            title="Pattern Spotter",
+            description="Identify an untagged algorithm pattern in Twist 1",
+            unlocked=t1_count >= 1,
+            reward_coins=35,
+        ),
+        RewardBadge(
+            id="constraint-breaker",
+            title="Constraint Breaker",
+            description="Break an old algorithm in Twist 2 (Break My Code)",
+            unlocked=t2_count >= 1,
+            reward_coins=50,
+        ),
+        RewardBadge(
+            id="polyglot",
+            title="Polyglot Coder",
+            description="Pass Accepted solutions in 2+ programming languages",
+            unlocked=len(accepted_langs) >= 2,
+            reward_coins=60,
+        ),
+        RewardBadge(
+            id="weekly-champion",
+            title="Weekly Challenger",
+            description="Complete a Weekly Revision Test",
+            unlocked=len(weekly_attempts) >= 1,
+            reward_coins=40,
+        ),
+        RewardBadge(
+            id="sheet-finisher",
+            title="Placement Streak",
+            description="Mark 5+ sheet problems as Solved",
+            unlocked=sheet_solved >= 5 or solved_total >= 5,
+            reward_coins=100,
+        ),
+    ]
+    badge_coins = sum(b.reward_coins for b in badges if b.unlocked)
+    coins = solved_total * 15 + (t1_count + t2_count) * 20 + weekly_coins + badge_coins
+    xp = solved_total * 50 + (t1_count + t2_count) * 40 + weekly_xp + len(submissions) * 10
+
+    rank_title = (
+        "Interview Grandmaster"
+        if xp >= 600
+        else "Pattern Architect"
+        if xp >= 250
+        else "Sheet Challenger"
+        if xp >= 80
+        else "DSA Explorer"
+    )
+
+    today = datetime.now(timezone.utc).date()
+    calendar = [
+        ActivityDay(
+            date=(today - timedelta(days=offset)).isoformat(),
+            count=day_counts.get(today - timedelta(days=offset), 0),
+        )
+        for offset in range(83, -1, -1)
+    ]
+
+    recent_subs = [
+        ProfileSubmissionItem(
+            id=sub.id,
+            problem_slug=sub.problem_slug,
+            problem_title=PROBLEM_BANK[sub.problem_slug].title
+            if sub.problem_slug in PROBLEM_BANK
+            else sub.problem_slug,
+            language=sub.language,  # type: ignore[arg-type]
+            verdict=sub.verdict,
+            passed_count=sub.passed_count,
+            total_count=sub.total_count,
+            created_at=sub.created_at,
+        )
+        for sub in submissions[:10]
+    ]
+
+    weekly_hist = [
+        WeeklyHistoryItem(
+            id=w.id,
+            week_key=w.week_key,
+            correct_count=w.correct_count,
+            question_count=w.question_count,
+            coins_earned=w.coins_earned,
+            xp_earned=w.xp_earned,
+            created_at=w.created_at,
+        )
+        for w in weekly_attempts[:8]
+    ]
+
+    return ProfileResponse(
+        user=UserResponse.model_validate(current_user),
+        rank_title=rank_title,
+        xp=xp,
+        coins=coins,
+        streak_days=_compute_streak_days(set(day_counts.keys())),
+        solved_total=solved_total,
+        easy_solved=easy_solved,
+        medium_solved=medium_solved,
+        sheet_solved=sheet_solved,
+        sheet_total=sheet_total,
+        twists_passed=t1_count + t2_count,
+        language_counts=lang_counts,
+        activity_calendar=calendar,
+        badges=badges,
+        recent_submissions=recent_subs,
+        weekly_history=weekly_hist,
     )

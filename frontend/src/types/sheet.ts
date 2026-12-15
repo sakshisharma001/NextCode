@@ -208,3 +208,99 @@ export interface TeacherInsights {
   weakest_concept: string;
   students: StudentMasteryRow[];
 }
+
+export interface WeeklyQuestionItem {
+  question_id: string;
+  problem_slug: string;
+  problem_title: string;
+  topic: string;
+  difficulty: string;
+  kind: string;
+  source_pool: string;
+  prompt: string;
+  options: string[];
+}
+
+export interface WeeklyTestResponse {
+  week_key: string;
+  solved_pool_count: number;
+  reward_coins_max: number;
+  questions: WeeklyQuestionItem[];
+}
+
+export interface WeeklyQuestionVerdict {
+  question_id: string;
+  problem_slug: string;
+  problem_title: string;
+  selected_option: string;
+  correct_option: string;
+  is_correct: boolLike;
+  explanation: string;
+}
+
+type boolLike = boolean;
+
+export interface WeeklyTestSubmitResponse {
+  week_key: string;
+  question_count: number;
+  correct_count: number;
+  score_percent: number;
+  coins_earned: number;
+  xp_earned: number;
+  bonus_unlocked: boolean;
+  reward_title: string;
+  results: WeeklyQuestionVerdict[];
+}
+
+export interface ActivityDay {
+  date: string;
+  count: number;
+}
+
+export interface RewardBadge {
+  id: string;
+  title: string;
+  description: string;
+  unlocked: boolean;
+  reward_coins: number;
+}
+
+export interface ProfileSubmissionItem {
+  id: number;
+  problem_slug: string;
+  problem_title: string;
+  language: SupportedLanguage;
+  verdict: string;
+  passed_count: number;
+  total_count: number;
+  created_at: string;
+}
+
+export interface WeeklyHistoryItem {
+  id: number;
+  week_key: string;
+  correct_count: number;
+  question_count: number;
+  coins_earned: number;
+  xp_earned: number;
+  created_at: string;
+}
+
+export interface ProfileResponse {
+  user: AuthUser;
+  rank_title: string;
+  xp: number;
+  coins: number;
+  streak_days: number;
+  solved_total: number;
+  easy_solved: number;
+  medium_solved: number;
+  sheet_solved: number;
+  sheet_total: number;
+  twists_passed: number;
+  language_counts: Record<SupportedLanguage, number>;
+  activity_calendar: ActivityDay[];
+  badges: RewardBadge[];
+  recent_submissions: ProfileSubmissionItem[];
+  weekly_history: WeeklyHistoryItem[];
+}

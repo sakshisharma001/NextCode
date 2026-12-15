@@ -5,19 +5,25 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.models import Base, TwistAttempt, User
+from app.data.weekly_questions import WEEKLY_QUESTION_BANK
+from app.models import Base, Submission, TwistAttempt, User
 from app.routes.learning import (
     check_twist1_pattern,
     get_next_revision_task,
     get_teacher_insights,
     get_twist_spec,
+    get_user_profile,
+    get_weekly_test,
     run_break_my_code,
     seed_teacher_demo_class,
+    submit_weekly_test,
 )
 from app.schemas import (
     ExecutionRunResponse,
     Twist1CheckRequest,
     Twist2BreakRequest,
+    WeeklyAnswerItem,
+    WeeklyTestSubmitRequest,
 )
 
 
@@ -195,6 +201,53 @@ class Day11AndDay12Tests(unittest.TestCase):
         self.assertEqual(insights.total_students, 3)
         fetched = get_teacher_insights(db=self.db, current_user=self.teacher)
         self.assertEqual(len(fetched.students), 3)
+
+    def test_weekly_test_prioritizes_solved_pool_and_grants_rewards(self) -> None:
+        self.db.add(
+            Submission(
+                user_id=self.student.id,
+                problem_slug="two-sum",
+                language="python",
+                source_code="class Solution: pass",
+                verdict="Accepted",
+                passed_count=4,
+                total_count=4,
+            )
+        )
+        self.db.commit()
+
+        weekly = get_weekly_test(db=self.db, current_user=self.student)
+        self.assertEqual(len(weekly.questions), 4)
+        self.assertGreaterEqual(weekly.solved_pool_count, 1)
+        solved_items = [q for q in weekly.questions if q.source_pool == "Your Solved Pool"]
+        self.assertGreaterEqual(len(solved_items), 1)
+
+        answer_map = {q.question_id: q.correct_option for q in WEEKLY_QUESTION_BANK}
+        sub_res = submit_weekly_test(
+            WeeklyTestSubmitRequest(
+                answers=[
+                    WeeklyAnswerItem(
+                        question_id=q.question_id,
+                        selected_option=answer_map[q.question_id],
+                    )
+                    for q in weekly.questions
+                ]
+            ),
+            db=self.db,
+            current_user=self.student,
+        )
+        self.assertEqual(sub_res.score_percent, 100)
+        self.assertTrue(sub_res.bonus_unlocked)
+        self.assertEqual(sub_res.coins_earned, 120)
+
+        prof = get_user_profile(db=self.db, current_user=self.student)
+        self.assertEqual(prof.solved_total, 1)
+        self.assertGreaterEqual(prof.coins, 120)
+        self.assertGreaterEqual(prof.streak_days, 1)
+        self.assertEqual(len(prof.activity_calendar), 84)
+        unlocked_ids = {b.id for b in prof.badges if b.unlocked}
+        self.assertIn("first-solve", unlocked_ids)
+        self.assertIn("weekly-champion", unlocked_ids)
 
 
 if __name__ == "__main__":

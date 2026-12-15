@@ -320,3 +320,106 @@ class TeacherInsightsResponse(BaseModel):
     twist2_adapted_count: int
     weakest_concept: str
     students: list[StudentMasteryRow]
+
+
+class WeeklyQuestionItem(BaseModel):
+    question_id: str
+    problem_slug: str
+    problem_title: str
+    topic: str
+    difficulty: str
+    kind: str
+    source_pool: str
+    prompt: str
+    options: list[str]
+
+
+class WeeklyTestResponse(BaseModel):
+    week_key: str
+    solved_pool_count: int
+    reward_coins_max: int
+    questions: list[WeeklyQuestionItem]
+
+
+class WeeklyAnswerItem(BaseModel):
+    question_id: str
+    selected_option: str
+
+
+class WeeklyTestSubmitRequest(BaseModel):
+    answers: list[WeeklyAnswerItem]
+
+
+class WeeklyQuestionVerdict(BaseModel):
+    question_id: str
+    problem_slug: str
+    problem_title: str
+    selected_option: str
+    correct_option: str
+    is_correct: bool
+    explanation: str
+
+
+class WeeklyTestSubmitResponse(BaseModel):
+    week_key: str
+    question_count: int
+    correct_count: int
+    score_percent: int
+    coins_earned: int
+    xp_earned: int
+    bonus_unlocked: bool
+    reward_title: str
+    results: list[WeeklyQuestionVerdict]
+
+
+class ActivityDay(BaseModel):
+    date: str
+    count: int
+
+
+class RewardBadge(BaseModel):
+    id: str
+    title: str
+    description: str
+    unlocked: bool
+    reward_coins: int
+
+
+class ProfileSubmissionItem(BaseModel):
+    id: int
+    problem_slug: str
+    problem_title: str
+    language: SupportedLanguage
+    verdict: str
+    passed_count: int
+    total_count: int
+    created_at: datetime
+
+
+class WeeklyHistoryItem(BaseModel):
+    id: int
+    week_key: str
+    correct_count: int
+    question_count: int
+    coins_earned: int
+    xp_earned: int
+    created_at: datetime
+
+
+class ProfileResponse(BaseModel):
+    user: UserResponse
+    rank_title: str
+    xp: int
+    coins: int
+    streak_days: int
+    solved_total: int
+    easy_solved: int
+    medium_solved: int
+    sheet_solved: int
+    sheet_total: int
+    twists_passed: int
+    language_counts: dict[str, int]
+    activity_calendar: list[ActivityDay]
+    badges: list[RewardBadge]
+    recent_submissions: list[ProfileSubmissionItem]
+    weekly_history: list[WeeklyHistoryItem]

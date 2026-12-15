@@ -1053,3 +1053,237 @@ tbody tr:last-child td {
   border-radius: 999px;
   transition: width 0.3s ease;
 }
+
+/* Normal LeetCode-Style Centered Login */
+.auth-centered-wrap {
+  min-height: calc(100vh - 130px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 0;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 28px 26px;
+}
+
+.auth-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.auth-logo-mark {
+  width: 42px;
+  height: 42px;
+  font-size: 1rem;
+  border-radius: 10px;
+}
+
+.auth-title {
+  margin: 4px 0 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-wrap .input {
+  width: 100%;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 10px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+}
+
+.password-toggle:hover {
+  color: var(--text);
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 12px;
+  color: var(--text-subtle);
+  font-size: 0.78rem;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* Profile Page (LeetCode Style) */
+.profile-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 920px) {
+  .profile-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.profile-avatar {
+  width: 68px;
+  height: 68px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--lc-amber), #ff7a00);
+  color: #161616;
+  font-weight: 800;
+  font-size: 1.4rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.heatmap-grid {
+  display: grid;
+  grid-template-rows: repeat(7, 13px);
+  grid-auto-flow: column;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 4px 0;
+}
+
+.heatmap-cell {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: var(--surface-3);
+}
+
+.lvl-1 {
+  background: rgba(44, 187, 93, 0.35);
+}
+
+.lvl-2 {
+  background: rgba(44, 187, 93, 0.6);
+}
+
+.lvl-3 {
+  background: rgba(44, 187, 93, 0.85);
+}
+
+.lvl-4 {
+  background: var(--lc-green);
+}
+
+.badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.badge-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 161, 22, 0.35);
+  background: var(--lc-amber-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.badge-card-locked {
+  border-color: var(--border);
+  background: var(--surface-2);
+  opacity: 0.72;
+}
+
+/* Weekly Test & Rewards */
+.quiz-card {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.quiz-option {
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.87rem;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.quiz-option:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.quiz-option-selected {
+  border-color: var(--lc-amber);
+  background: var(--lc-amber-soft);
+}
+
+.quiz-option-correct {
+  border-color: var(--lc-green);
+  background: var(--lc-green-soft);
+  color: var(--lc-green);
+  font-weight: 600;
+}
+
+.quiz-option-wrong {
+  border-color: var(--lc-red);
+  background: var(--lc-red-soft);
+  color: var(--lc-red);
+}
+
+.reward-banner {
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  border: 1px solid rgba(255, 161, 22, 0.45);
+  background: linear-gradient(135deg, rgba(255, 161, 22, 0.14), rgba(44, 187, 93, 0.1));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+}
+
+.reward-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 161, 22, 0.35);
+  background: var(--lc-amber-soft);
+  color: var(--lc-amber);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}

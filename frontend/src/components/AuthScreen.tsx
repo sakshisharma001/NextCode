@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { Code2, FileSpreadsheet, ShieldCheck, Sparkles, Users, Zap } from "lucide-react";
+import { Eye, EyeOff, GraduationCap, User as UserIcon } from "lucide-react";
 import type { AuthTokenResponse, UserRole } from "../types/sheet";
 
 interface AuthScreenProps {
@@ -11,6 +11,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [name, setName] = useState<string>("");
   const [email, setEmail] = useState<string>("");
   const [password, setPassword] = useState<string>("");
+  const [showPassword, setShowPassword] = useState<boolean>(false);
   const [role, setRole] = useState<UserRole>("student");
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,66 +69,19 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   };
 
   return (
-    <div className="auth-hero-grid">
-      <section className="auth-showcase">
-        <div className="btn-row">
-          <span className="badge badge-amber">
-            <Sparkles size={13} /> Placement-Ready DSA Lab
-          </span>
-          <span className="badge badge-green">
-            <ShieldCheck size={13} /> C++ · Java · Python · JS Live
-          </span>
+    <div className="auth-centered-wrap">
+      <section className="lc-card auth-card">
+        <div className="auth-header">
+          <div className="brand-mark auth-logo-mark">NC</div>
+          <h2 className="auth-title">
+            {mode === "login" ? "Sign in to NextCode" : "Create your account"}
+          </h2>
+          <p className="card-subtitle" style={{ margin: 0 }}>
+            Practice your own DSA sheet with live judging &amp; weekly revision tests
+          </p>
         </div>
 
-        <h2 className="hero-headline">
-          Stop memorizing solutions. <span className="hero-accent">Master the pattern.</span>
-        </h2>
-
-        <p className="card-subtitle" style={{ margin: 0, fontSize: "0.92rem", lineHeight: 1.55 }}>
-          Bring your existing Striver, NeetCode, or college Excel sheet into one LeetCode-style
-          workspace with live sandbox execution, visual dry runs, and Interview Twists.
-        </p>
-
-        <div className="feature-list">
-          <div className="feature-row">
-            <div className="feature-icon" style={{ background: "var(--lc-amber-soft)", color: "var(--lc-amber)" }}>
-              <FileSpreadsheet size={18} />
-            </div>
-            <div>
-              <strong style={{ fontSize: "0.9rem" }}>Sheet-First Workflow</strong>
-              <p className="card-subtitle">Upload .xlsx/.csv, map columns once, and preserve exact topic order.</p>
-            </div>
-          </div>
-
-          <div className="feature-row">
-            <div className="feature-icon" style={{ background: "var(--lc-green-soft)", color: "var(--lc-green)" }}>
-              <Code2 size={18} />
-            </div>
-            <div>
-              <strong style={{ fontSize: "0.9rem" }}>4-Language Sandbox + Visual Dry Run</strong>
-              <p className="card-subtitle">Run &amp; submit in C++, Java, Python, or JS with line doubts and animated traces.</p>
-            </div>
-          </div>
-
-          <div className="feature-row">
-            <div className="feature-icon" style={{ background: "var(--lc-violet-soft)", color: "var(--lc-violet)" }}>
-              <Zap size={18} />
-            </div>
-            <div>
-              <strong style={{ fontSize: "0.9rem" }}>Interview Twist &amp; Break My Code</strong>
-              <p className="card-subtitle">Test untagged stories and prove with counterexamples when constraints change.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="lc-card">
-        <div style={{ marginBottom: 16 }}>
-          <h3 className="card-title">{mode === "login" ? "Sign in to NextCode" : "Create Account"}</h3>
-          <p className="card-subtitle">Your drafts, sheet progress, and twist mastery sync securely.</p>
-        </div>
-
-        <div className="segmented" style={{ display: "flex", marginBottom: 16 }}>
+        <div className="segmented" style={{ display: "flex", marginBottom: 18 }}>
           <button
             type="button"
             className={mode === "login" ? "seg-btn seg-btn-active" : "seg-btn"}
@@ -148,11 +102,11 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               setError(null);
             }}
           >
-            Create Account
+            Sign Up
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <form onSubmit={(e) => void handleSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 13 }}>
           {mode === "signup" && (
             <>
               <label className="field">
@@ -168,13 +122,27 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 />
               </label>
 
-              <label className="field">
-                <span>Role</span>
-                <select className="select" value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
-                  <option value="student">Student</option>
-                  <option value="teacher">Teacher</option>
-                </select>
-              </label>
+              <div className="field">
+                <span>Account Type</span>
+                <div className="segmented" style={{ display: "flex" }}>
+                  <button
+                    type="button"
+                    className={role === "student" ? "seg-btn seg-btn-active" : "seg-btn"}
+                    style={{ flex: 1, display: "inline-flex", justifyContent: "center", gap: 6, alignItems: "center" }}
+                    onClick={() => setRole("student")}
+                  >
+                    <UserIcon size={14} /> Student
+                  </button>
+                  <button
+                    type="button"
+                    className={role === "teacher" ? "seg-btn seg-btn-active" : "seg-btn"}
+                    style={{ flex: 1, display: "inline-flex", justifyContent: "center", gap: 6, alignItems: "center" }}
+                    onClick={() => setRole("teacher")}
+                  >
+                    <GraduationCap size={14} /> Teacher
+                  </button>
+                </div>
+              </div>
             </>
           )}
 
@@ -185,57 +153,65 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@college.edu"
+              placeholder="name@college.edu"
+              autoComplete="email"
               required
             />
           </label>
 
           <label className="field">
             <span>Password</span>
-            <input
-              className="input"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 6 characters"
-              required
-              minLength={mode === "signup" ? 6 : 1}
-            />
+            <div className="password-wrap">
+              <input
+                className="input"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                required
+                minLength={6}
+                style={{ paddingRight: 38 }}
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
           </label>
 
-          {error && (
-            <div className="alert alert-err" role="alert">
-              {error}
-            </div>
-          )}
+          {error && <div className="alert alert-err">{error}</div>}
 
-          <button type="submit" className="btn btn-amber" disabled={submitting} style={{ marginTop: 4 }}>
-            {submitting ? "Authenticating..." : mode === "login" ? "Sign In" : "Create Account"}
+          <button type="submit" className="btn btn-amber" style={{ width: "100%", marginTop: 2 }} disabled={submitting}>
+            {submitting ? "Please wait..." : mode === "login" ? "Sign In" : "Create Account"}
           </button>
         </form>
 
-        <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
-          <p className="card-subtitle" style={{ textAlign: "center", marginBottom: 10 }}>
-            Instant Demo Access (Real JWT Session)
-          </p>
-          <div className="btn-row" style={{ justifyContent: "center" }}>
-            <button
-              type="button"
-              className="btn btn-green btn-sm"
-              disabled={submitting}
-              onClick={() => void handleDemoLogin("student")}
-            >
-              <Code2 size={14} /> Demo Student
-            </button>
-            <button
-              type="button"
-              className="btn btn-indigo btn-sm"
-              disabled={submitting}
-              onClick={() => void handleDemoLogin("teacher")}
-            >
-              <Users size={14} /> Demo Teacher
-            </button>
-          </div>
+        <div className="auth-divider">
+          <span>or quick demo</span>
+        </div>
+
+        <div className="btn-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            disabled={submitting}
+            onClick={() => void handleDemoLogin("student")}
+          >
+            <UserIcon size={14} /> Student Demo
+          </button>
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            disabled={submitting}
+            onClick={() => void handleDemoLogin("teacher")}
+          >
+            <GraduationCap size={14} /> Teacher Demo
+          </button>
         </div>
       </section>
     </div>

@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
+import { Coins, Flame, LogOut, Trophy } from "lucide-react";
 import { AuthScreen } from "./components/AuthScreen";
 import { HowItWorksModal } from "./components/HowItWorksModal";
 import { ProblemWorkspace } from "./components/ProblemWorkspace";
+import { ProfileView } from "./components/ProfileView";
 import { SheetTracker } from "./components/SheetTracker";
 import { SheetUploadPreview } from "./components/SheetUploadPreview";
 import { TeacherDashboard } from "./components/TeacherDashboard";
+import { WeeklyTestView } from "./components/WeeklyTestView";
 import {
   apiFetch,
   getStoredToken,
@@ -14,6 +17,7 @@ import {
 import type {
   AuthTokenResponse,
   AuthUser,
+  ProfileResponse,
   SheetDetail,
   SheetRow,
   SheetSummary,
@@ -38,7 +42,8 @@ export default function App() {
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authChecking, setAuthChecking] = useState<boolean>(true);
-  const [view, setView] = useState<"problems" | "import" | "teacher">("problems");
+  const [view, setView] = useState<"problems" | "weekly" | "import" | "profile" | "teacher">("problems");
+  const [rewardStats, setRewardStats] = useState<{ coins: number; streak: number } | null>(null);
 
   const [sheets, setSheets] = useState<SheetSummary[]>([]);
   const [activeSheet, setActiveSheet] = useState<SheetDetail | null>(null);
@@ -53,9 +58,21 @@ export default function App() {
     localStorage.setItem(THEME_STORAGE_KEY, theme);
   }, [theme]);
 
+  const loadRewardSummary = async () => {
+    try {
+      const res = await apiFetch("/api/learning/profile");
+      if (!res.ok) return;
+      const data = (await res.json()) as ProfileResponse;
+      setRewardStats({ coins: data.coins, streak: data.streak_days });
+    } catch {
+      // Optional nav reward badge.
+    }
+  };
+
   const handleLogout = () => {
     setStoredToken(null);
     setUser(null);
+    setRewardStats(null);
     setSheets([]);
     setActiveSheet(null);
     setActiveProblemSlug(null);
@@ -139,6 +156,7 @@ export default function App() {
           setUser(me);
           setView(me.role === "teacher" ? "teacher" : "problems");
           await loadSavedSheets();
+          void loadRewardSummary();
         } else {
           setStoredToken(null);
         }
@@ -156,6 +174,7 @@ export default function App() {
     setUser(payload.user);
     setView(payload.user.role === "teacher" ? "teacher" : "problems");
     void loadSavedSheets();
+    void loadRewardSummary();
   };
 
   const handleSheetImported = (sheet: SheetDetail) => {
@@ -221,6 +240,17 @@ export default function App() {
                 </button>
                 <button
                   type="button"
+                  className={view === "weekly" ? "nav-tab nav-tab-active" : "nav-tab"}
+                  onClick={() => {
+                    setActiveProblemSlug(null);
+                    setView("weekly");
+                  }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
+                >
+                  <Trophy size={13} /> Weekly Test
+                </button>
+                <button
+                  type="button"
                   className={view === "import" ? "nav-tab nav-tab-active" : "nav-tab"}
                   onClick={() => {
                     setActiveProblemSlug(null);
@@ -228,6 +258,16 @@ export default function App() {
                   }}
                 >
                   Import Sheet
+                </button>
+                <button
+                  type="button"
+                  className={view === "profile" ? "nav-tab nav-tab-active" : "nav-tab"}
+                  onClick={() => {
+                    setActiveProblemSlug(null);
+                    setView("profile");
+                  }}
+                >
+                  Profile
                 </button>
                 {user.role === "teacher" && (
                   <button
@@ -289,11 +329,32 @@ export default function App() {
 
             {user && (
               <div className="btn-row">
-                <span className="badge badge-amber">
-                  {user.name} · {user.role === "teacher" ? "Teacher" : "Student"}
-                </span>
-                <button type="button" className="btn btn-soft btn-sm" onClick={handleLogout}>
-                  Logout
+                {rewardStats && (
+                  <button
+                    type="button"
+                    className="reward-pill"
+                    onClick={() => {
+                      setActiveProblemSlug(null);
+                      setView("weekly");
+                    }}
+                    title="View streak & earn Coins in Weekly Test"
+                  >
+                    <Flame size={13} /> {rewardStats.streak}d
+                    <Coins size={13} /> {rewardStats.coins}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-soft btn-sm"
+                  onClick={() => {
+                    setActiveProblemSlug(null);
+                    setView("profile");
+                  }}
+                >
+                  {user.name}
+                </button>
+                <button type="button" className="btn btn-soft btn-sm" onClick={handleLogout} title="Sign Out">
+                  <LogOut size={13} />
                 </button>
               </div>
             )}
@@ -310,10 +371,6 @@ export default function App() {
           <AuthScreen onAuthenticated={handleAuthenticated} />
         ) : view === "teacher" && user.role === "teacher" ? (
           <TeacherDashboard />
-        ) : loadingSheets ? (
-          <div className="lc-card centered-card">
-            <p className="card-subtitle">Loading workspace...</p>
-          </div>
         ) : activeProblemSlug ? (
           <ProblemWorkspace
             slug={activeProblemSlug}
@@ -322,13 +379,39 @@ export default function App() {
             theme={theme}
             onSheetSynced={() => {
               if (activeSheet) void loadSheetDetail(activeSheet.id);
+              void loadRewardSummary();
             }}
             onBack={() => {
               setActiveProblemSlug(null);
               setActiveRowId(null);
               if (activeSheet) void loadSheetDetail(activeSheet.id);
+              void loadRewardSummary();
             }}
           />
+        ) : view === "weekly" ? (
+          <WeeklyTestView
+            onOpenProblem={(slug) => {
+              setActiveProblemTab("description");
+              setActiveRowId(null);
+              setActiveProblemSlug(slug);
+              setView("problems");
+            }}
+            onRewardsUpdated={() => void loadRewardSummary()}
+          />
+        ) : view === "profile" ? (
+          <ProfileView
+            onOpenProblem={(slug) => {
+              setActiveProblemTab("description");
+              setActiveRowId(null);
+              setActiveProblemSlug(slug);
+              setView("problems");
+            }}
+            onOpenWeeklyTest={() => setView("weekly")}
+          />
+        ) : loadingSheets ? (
+          <div className="lc-card centered-card">
+            <p className="card-subtitle">Loading workspace...</p>
+          </div>
         ) : view === "import" || !activeSheet ? (
           <SheetUploadPreview
             onImported={handleSheetImported}
