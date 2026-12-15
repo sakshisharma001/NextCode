@@ -256,8 +256,8 @@ class Twist2BreakRequest(BaseModel):
 
 class Twist2BreakResponse(BaseModel):
     broken: bool
-    old_algo_output: int
-    true_optimal_output: int
+    old_algo_output: str
+    true_optimal_output: str
     feedback: str
 
 

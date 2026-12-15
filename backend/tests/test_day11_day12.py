@@ -105,11 +105,70 @@ class Day11AndDay12Tests(unittest.TestCase):
                 db=self.db,
             )
         self.assertTrue(t2.broken)
-        self.assertEqual(t2.old_algo_output, 0)
-        self.assertEqual(t2.true_optimal_output, 1)
+        self.assertEqual(t2.old_algo_output, "0")
+        self.assertEqual(t2.true_optimal_output, "1")
 
         rev3 = get_next_revision_task("minimum-size-subarray-sum", db=self.db)
         self.assertIn("Next Sheet Topic", rev3.headline)
+
+    def test_two_sum_and_binary_search_break_my_code(self) -> None:
+        with patch(
+            "app.routes.learning.execute_on_judge0",
+            return_value=ExecutionRunResponse(
+                language="python",
+                judge0_language_id=71,
+                judge0_language_name="Python",
+                status_id=3,
+                status_description="Accepted",
+                stdout="0 0\n",
+                stderr="",
+                compile_output="",
+            ),
+        ):
+            ts_break = run_break_my_code(
+                "two-sum",
+                Twist2BreakRequest(
+                    prediction="no",
+                    reason="Missing i != j check reuses index 0.",
+                    target=6,
+                    nums=[3, 2, 4],
+                    language="python",
+                    ui_lang="en",
+                ),
+                db=self.db,
+            )
+        self.assertTrue(ts_break.broken)
+        self.assertEqual(ts_break.old_algo_output, "0 0")
+        self.assertEqual(ts_break.true_optimal_output, "1 2")
+
+        with patch(
+            "app.routes.learning.execute_on_judge0",
+            return_value=ExecutionRunResponse(
+                language="python",
+                judge0_language_id=71,
+                judge0_language_name="Python",
+                status_id=3,
+                status_description="Accepted",
+                stdout="-1\n",
+                stderr="",
+                compile_output="",
+            ),
+        ):
+            bs_break = run_break_my_code(
+                "binary-search",
+                Twist2BreakRequest(
+                    prediction="no",
+                    reason="Rotated pivot breaks mid comparison.",
+                    target=1,
+                    nums=[4, 5, 6, 1, 2],
+                    language="python",
+                    ui_lang="en",
+                ),
+                db=self.db,
+            )
+        self.assertTrue(bs_break.broken)
+        self.assertEqual(bs_break.old_algo_output, "-1")
+        self.assertEqual(bs_break.true_optimal_output, "3")
 
     def test_teacher_demo_seed_and_weakest_concept_aggregation(self) -> None:
         seeded = seed_teacher_demo_class(db=self.db)

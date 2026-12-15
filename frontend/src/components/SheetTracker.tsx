@@ -7,7 +7,11 @@ interface SheetTrackerProps {
   onSelectSheet: (sheetId: number) => void;
   onNewSheet: () => void;
   onRowUpdated: (updatedRow: SheetRow) => void;
-  onOpenProblem: (slug: string, initialTab?: "description" | "submissions" | "twist") => void;
+  onOpenProblem: (
+    slug: string,
+    initialTab?: "description" | "submissions" | "twist",
+    rowId?: number
+  ) => void;
 }
 
 function isSafeHttpUrl(rawUrl: string): boolean {
@@ -148,7 +152,7 @@ export function SheetTracker({
                           <button
                             type="button"
                             className="q-title-btn"
-                            onClick={() => onOpenProblem(row.matched_problem_slug!, "description")}
+                            onClick={() => onOpenProblem(row.matched_problem_slug!, "description", row.id)}
                           >
                             {row.question}
                           </button>
@@ -174,14 +178,14 @@ export function SheetTracker({
                           <button
                             type="button"
                             className="btn btn-blue btn-sm"
-                            onClick={() => onOpenProblem(row.matched_problem_slug!, "description")}
+                            onClick={() => onOpenProblem(row.matched_problem_slug!, "description", row.id)}
                           >
                             Code
                           </button>
                           <button
                             type="button"
                             className="btn btn-indigo btn-sm"
-                            onClick={() => onOpenProblem(row.matched_problem_slug!, "twist")}
+                            onClick={() => onOpenProblem(row.matched_problem_slug!, "twist", row.id)}
                           >
                             Twist
                           </button>

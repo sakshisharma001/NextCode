@@ -15,7 +15,9 @@ import type {
 
 interface ProblemWorkspaceProps {
   slug: string;
+  sheetRowId?: number | null;
   initialTab?: "description" | "submissions" | "twist";
+  onSheetSynced?: () => void;
   onBack: () => void;
 }
 
@@ -35,7 +37,9 @@ const MONACO_LANGUAGE_MAP: Record<SupportedLanguage, string> = {
 
 export function ProblemWorkspace({
   slug,
+  sheetRowId = null,
   initialTab = "description",
+  onSheetSynced,
   onBack,
 }: ProblemWorkspaceProps) {
   const [problem, setProblem] = useState<ProblemDetail | null>(null);
@@ -74,6 +78,10 @@ export function ProblemWorkspace({
   const [doubtQuestion, setDoubtQuestion] = useState<string>("");
   const [doubtResult, setDoubtResult] = useState<LineDoubtResult | null>(null);
   const [askingDoubt, setAskingDoubt] = useState<boolean>(false);
+  const [doubtSaved, setDoubtSaved] = useState<boolean>(false);
+  const [doubtsCount, setDoubtsCount] = useState<number>(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
+  const [timerActive, setTimerActive] = useState<boolean>(true);
   const [approachReview, setApproachReview] = useState<ApproachReviewResult | null>(null);
 
   const saveTimerRef = useRef<number | null>(null);
@@ -81,6 +89,20 @@ export function ProblemWorkspace({
   useEffect(() => {
     setLeftTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    setElapsedSeconds(0);
+    setTimerActive(true);
+    setDoubtsCount(0);
+  }, [slug]);
+
+  useEffect(() => {
+    if (!timerActive) return;
+    const id = window.setInterval(() => {
+      setElapsedSeconds((sec) => sec + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timerActive]);
 
   useEffect(() => {
     let active = true;
@@ -189,6 +211,7 @@ export function ProblemWorkspace({
 
   const handleAskDoubt = async () => {
     setAskingDoubt(true);
+    setDoubtSaved(false);
     try {
       const res = await fetch(`/api/problems/${slug}/doubt`, {
         method: "POST",
@@ -204,9 +227,24 @@ export function ProblemWorkspace({
       });
       if (res.ok) {
         setDoubtResult((await res.json()) as LineDoubtResult);
+        setDoubtsCount((c) => c + 1);
       }
     } finally {
       setAskingDoubt(false);
+    }
+  };
+
+  const handleSaveDoubtToNote = async () => {
+    if (!sheetRowId || !doubtResult) return;
+    const noteText = `[L${doubtResult.start_line}-${doubtResult.end_line} ${doubtResult.topic_tag}] ${doubtResult.tip}`;
+    const res = await fetch(`/api/sheets/rows/${sheetRowId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ notes: noteText }),
+    });
+    if (res.ok) {
+      setDoubtSaved(true);
+      onSheetSynced?.();
     }
   };
 
@@ -295,10 +333,12 @@ export function ProblemWorkspace({
       }
       setSubmitResult(payload);
       setSubmissions((prev) => [payload, ...prev]);
+      onSheetSynced?.();
 
       if (payload.verdict === "Wrong Answer") {
         void fetchDryRun(payload.failing_input, uiLang);
       } else if (payload.verdict === "Accepted") {
+        setTimerActive(false);
         void fetchApproachReview(language, code, uiLang);
       }
     } catch (err) {
@@ -331,6 +371,8 @@ export function ProblemWorkspace({
   const busy = running || submitting;
   const activeStep = dryRunSteps[dryRunIdx];
   const diffBadgeClass = problem.difficulty === "Easy" ? "badge badge-green" : "badge badge-amber";
+  const mins = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
+  const secs = String(elapsedSeconds % 60).padStart(2, "0");
 
   return (
     <section className="ide-shell">
@@ -342,6 +384,8 @@ export function ProblemWorkspace({
           <strong style={{ fontSize: "1.02rem" }}>{problem.title}</strong>
           <span className={diffBadgeClass}>{problem.difficulty}</span>
           <span className="badge">{problem.topic}</span>
+          <span className="badge">{mins}:{secs}</span>
+          {doubtsCount > 0 && <span className="badge badge-blue">Doubts: {doubtsCount}</span>}
         </div>
 
         <div className="btn-row">
@@ -520,9 +564,21 @@ export function ProblemWorkspace({
 
             {doubtResult && (
               <div className="alert alert-info">
-                <div className="btn-row" style={{ marginBottom: 4 }}>
-                  <strong>Line {doubtResult.start_line}–{doubtResult.end_line}</strong>
-                  <span className="badge badge-blue">{doubtResult.topic_tag}</span>
+                <div className="tracker-top" style={{ marginBottom: 4 }}>
+                  <div className="btn-row">
+                    <strong>Line {doubtResult.start_line}–{doubtResult.end_line}</strong>
+                    <span className="badge badge-blue">{doubtResult.topic_tag}</span>
+                  </div>
+                  {sheetRowId && (
+                    <button
+                      type="button"
+                      className="btn btn-soft btn-sm"
+                      disabled={doubtSaved}
+                      onClick={() => void handleSaveDoubtToNote()}
+                    >
+                      {doubtSaved ? "Saved to Note ✓" : "Save to Sheet Note"}
+                    </button>
+                  )}
                 </div>
                 <div>{doubtResult.explanation}</div>
                 <div style={{ marginTop: 4 }}><strong>Tip:</strong> {doubtResult.tip}</div>

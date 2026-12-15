@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.data.problem_bank import get_problem
 from app.db import get_db
-from app.models import Submission, TwistAttempt
+from app.models import SheetRow, Submission, TwistAttempt
 from app.schemas import (
     ExecutionRunRequest,
     ExecutionRunResponse,
@@ -23,6 +23,7 @@ from app.services.judge0_client import (
     execute_on_judge0,
     fetch_runner_languages,
 )
+from app.services.problem_matcher import match_problem_slug
 
 router = APIRouter(prefix="/execute", tags=["execution"])
 
@@ -154,6 +155,16 @@ def submit_code(
                 )
             else:
                 attempt.base_solved = True
+
+        # Auto-sync matching sheet rows so the tracker progress updates immediately.
+        sheet_rows = db.scalars(select(SheetRow)).all()
+        for s_row in sheet_rows:
+            if match_problem_slug(s_row.question, s_row.link) == payload.problem_slug:
+                if verdict == "Accepted":
+                    s_row.status = "solved"
+                elif s_row.status == "todo":
+                    s_row.status = "attempted"
+
         db.commit()
         db.refresh(submission)
     except SQLAlchemyError:

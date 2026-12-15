@@ -138,8 +138,8 @@ def get_twist_spec(slug: str, db: Session = Depends(get_db)) -> TwistSpecRespons
             "A CI pipeline has commits [1..n] where every commit after the first broken commit fails tests. Find the first broken commit in O(log n) calls.",
             ["Binary Search", "Breadth-First Search (BFS)", "Sliding Window", "Stack"],
             "Twist 2 (Condition Changes — Break My Code): Rotated Sorted Array",
-            "If the sorted array is rotated at an unknown pivot like [4, 5, 6, 1, 2], does standard `nums[mid] < target -> left = mid + 1` still work?",
-            5,
+            "If the sorted array is rotated at an unknown pivot like [4, 5, 6, 1, 2] and target=1, does standard binary search still find it?",
+            1,
             [4, 5, 6, 1, 2],
         ),
         "number-of-islands": (
@@ -226,8 +226,25 @@ def check_twist1_pattern(
     return Twist1CheckResponse(passed=False, feedback=msg)
 
 
-def _true_unlimited_stock_profit(prices: list[int]) -> int:
-    return sum(max(0, prices[i] - prices[i - 1]) for i in range(1, len(prices)))
+def _true_unlimited_stock_profit(prices: list[int]) -> str:
+    return str(sum(max(0, prices[i] - prices[i - 1]) for i in range(1, len(prices))))
+
+
+def _true_two_sum_distinct(target: int, nums: list[int]) -> str:
+    seen: dict[int, int] = {}
+    for idx, val in enumerate(nums):
+        comp = target - val
+        if comp in seen:
+            return f"{seen[comp]} {idx}"
+        seen[val] = idx
+    return ""
+
+
+def _true_rotated_search(target: int, nums: list[int]) -> str:
+    try:
+        return str(nums.index(target))
+    except ValueError:
+        return "-1"
 
 
 REFERENCE_OLD_STOCK_PY = """\
@@ -241,6 +258,32 @@ class Solution:
         return best
 """
 
+REFERENCE_BUGGY_TWO_SUM_PY = """\
+class Solution:
+    def twoSum(self, nums: list[int], target: int) -> list[int]:
+        mp = {val: idx for idx, val in enumerate(nums)}
+        for idx, val in enumerate(nums):
+            comp = target - val
+            if comp in mp:
+                return [idx, mp[comp]]
+        return []
+"""
+
+REFERENCE_OLD_BS_PY = """\
+class Solution:
+    def search(self, nums: list[int], target: int) -> int:
+        left, right = 0, len(nums) - 1
+        while left <= right:
+            mid = (left + right) // 2
+            if nums[mid] == target:
+                return mid
+            if nums[mid] < target:
+                left = mid + 1
+            else:
+                right = mid - 1
+        return -1
+"""
+
 
 @router.post("/twists/{slug}/break-my-code", response_model=Twist2BreakResponse)
 def run_break_my_code(
@@ -249,20 +292,21 @@ def run_break_my_code(
     db: Session = Depends(get_db),
 ) -> Twist2BreakResponse:
     """Run counterexample on Judge0 against old algorithm vs true changed-condition answer."""
-    if slug not in ("minimum-size-subarray-sum", "best-time-to-buy-and-sell-stock"):
+    supported_break = {
+        "minimum-size-subarray-sum": REFERENCE_OLD_SLIDING_WINDOW_PY,
+        "best-time-to-buy-and-sell-stock": REFERENCE_OLD_STOCK_PY,
+        "two-sum": REFERENCE_BUGGY_TWO_SUM_PY,
+        "binary-search": REFERENCE_OLD_BS_PY,
+    }
+    if slug not in supported_break:
         raise HTTPException(
             status_code=400,
-            detail="Live Break My Code runner is enabled for Minimum Size Subarray Sum and Buy & Sell Stock.",
+            detail="Live Break My Code runner supports Subarray Sum, Stock, Two Sum, and Binary Search.",
         )
 
     stdin = f"{payload.target}\n{len(payload.nums)}\n{' '.join(str(x) for x in payload.nums)}\n"
     lang_to_run = payload.language if payload.source_code else "python"
-    default_ref = (
-        REFERENCE_OLD_STOCK_PY
-        if slug == "best-time-to-buy-and-sell-stock"
-        else REFERENCE_OLD_SLIDING_WINDOW_PY
-    )
-    code_to_wrap = payload.source_code or default_ref
+    code_to_wrap = payload.source_code or supported_break[slug]
     wrapped = wrap_user_code(slug, lang_to_run, code_to_wrap)
 
     try:
@@ -278,19 +322,16 @@ def run_break_my_code(
             detail=runner_res.compile_output or runner_res.stderr or runner_res.status_description,
         )
 
-    try:
-        old_output = int(runner_res.stdout.strip())
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unexpected output from runner: '{runner_res.stdout.strip()}'",
-        ) from exc
+    old_output = runner_res.stdout.strip()
+    if slug == "best-time-to-buy-and-sell-stock":
+        true_optimal = _true_unlimited_stock_profit(payload.nums)
+    elif slug == "two-sum":
+        true_optimal = _true_two_sum_distinct(payload.target, payload.nums)
+    elif slug == "binary-search":
+        true_optimal = _true_rotated_search(payload.target, payload.nums)
+    else:
+        true_optimal = str(_true_min_subarray_len_with_negatives(payload.target, payload.nums))
 
-    true_optimal = (
-        _true_unlimited_stock_profit(payload.nums)
-        if slug == "best-time-to-buy-and-sell-stock"
-        else _true_min_subarray_len_with_negatives(payload.target, payload.nums)
-    )
     broken = old_output != true_optimal
     adapted = broken and payload.prediction == "no"
 
@@ -307,15 +348,15 @@ def run_break_my_code(
 
     if broken:
         feedback = (
-            f"Counterexample PROVED it! Purana Sliding Window {old_output} deta hai, jabki sahi answer {true_optimal} hai. Negative numbers se sum monotonic nahi rehta — isliye Prefix Sum + Monotonic Deque (O(n)) chahiye."
+            f"Counterexample PROVED it! Purana algo '{old_output}' deta hai, jabki sahi answer '{true_optimal}' hai."
             if payload.ui_lang == "hinglish"
-            else f"Counterexample PROVED it! Old Sliding Window outputs {old_output}, while true answer is {true_optimal}. Negatives break monotonicity — you need Prefix Sum + Monotonic Deque."
+            else f"Counterexample PROVED it! Old algorithm outputs '{old_output}', while true answer is '{true_optimal}'."
         )
     else:
         feedback = (
-            f"Is input par dono ka output {old_output} aaya! Koi negative-number counterexample try karo jahan early negative sum window ko block kare (jaise target=4, nums=[-2, 5])."
+            f"Is input par dono ka output '{old_output}' aaya! Default counterexample try karo."
             if payload.ui_lang == "hinglish"
-            else f"Both returned {old_output} on this input. Try a counterexample where a negative prefix blocks shrinking (e.g., target=4, nums=[-2, 5])."
+            else f"Both returned '{old_output}' on this input. Try the suggested counterexample to expose the bug."
         )
 
     return Twist2BreakResponse(

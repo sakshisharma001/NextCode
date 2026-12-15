@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.data.problem_bank import get_problem
-from app.models import Base
+from app.models import Base, Sheet, SheetRow
 from app.routes.execution import list_submissions, submit_code
 from app.schemas import ExecutionRunResponse, ExecutionSubmitRequest
 from app.services.code_wrappers import wrap_user_code
@@ -104,6 +104,25 @@ class Day7AndDay8Tests(unittest.TestCase):
             self.assertEqual(js_proc.stdout.strip(), tc.expected_output)
 
     def test_submit_accepted_and_history_saved(self) -> None:
+        sheet = Sheet(
+            title="Test",
+            filename="t.csv",
+            file_type="csv",
+            question_col="Question",
+            rows=[
+                SheetRow(
+                    row_order=0,
+                    question="Minimum Size Subarray Sum",
+                    topic="Sliding Window",
+                    link="",
+                    status="todo",
+                    notes="",
+                )
+            ],
+        )
+        self.db.add(sheet)
+        self.db.commit()
+
         problem = get_problem("minimum-size-subarray-sum")
         assert problem is not None
         expected_outputs = [tc.expected_output for tc in problem.test_cases]
@@ -135,6 +154,9 @@ class Day7AndDay8Tests(unittest.TestCase):
         self.assertEqual(res.passed_count, len(problem.test_cases))
         self.assertEqual(res.total_count, len(problem.test_cases))
         self.assertTrue(res.saved_to_db)
+
+        self.db.refresh(sheet.rows[0])
+        self.assertEqual(sheet.rows[0].status, "solved")
 
         history = list_submissions("minimum-size-subarray-sum", db=self.db)
         self.assertEqual(len(history), 1)

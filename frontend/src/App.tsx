@@ -22,6 +22,7 @@ export default function App() {
   const [sheets, setSheets] = useState<SheetSummary[]>([]);
   const [activeSheet, setActiveSheet] = useState<SheetDetail | null>(null);
   const [activeProblemSlug, setActiveProblemSlug] = useState<string | null>(null);
+  const [activeRowId, setActiveRowId] = useState<number | null>(null);
   const [activeProblemTab, setActiveProblemTab] = useState<"description" | "submissions" | "twist">("description");
   const [role, setRole] = useState<"student" | "teacher">("student");
   const [showUploader, setShowUploader] = useState<boolean>(false);
@@ -194,8 +195,16 @@ export default function App() {
         ) : activeProblemSlug ? (
           <ProblemWorkspace
             slug={activeProblemSlug}
+            sheetRowId={activeRowId}
             initialTab={activeProblemTab}
-            onBack={() => setActiveProblemSlug(null)}
+            onSheetSynced={() => {
+              if (activeSheet) void loadSheetDetail(activeSheet.id);
+            }}
+            onBack={() => {
+              setActiveProblemSlug(null);
+              setActiveRowId(null);
+              if (activeSheet) void loadSheetDetail(activeSheet.id);
+            }}
           />
         ) : showUploader || !activeSheet ? (
           <SheetUploadPreview
@@ -209,8 +218,9 @@ export default function App() {
             onSelectSheet={(id) => void loadSheetDetail(id)}
             onNewSheet={() => setShowUploader(true)}
             onRowUpdated={handleRowUpdated}
-            onOpenProblem={(slug, tab = "description") => {
+            onOpenProblem={(slug, tab = "description", rowId) => {
               setActiveProblemTab(tab);
+              setActiveRowId(rowId ?? null);
               setActiveProblemSlug(slug);
             }}
           />
