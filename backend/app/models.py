@@ -20,6 +20,12 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    phone: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    phone_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    avatar_url: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    auth_provider: Mapped[str] = mapped_column(String(32), default="email", nullable=False)
+    login_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(32), default="student", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
@@ -161,3 +167,63 @@ class WeeklyTestAttempt(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )
+
+
+class OtpChallenge(Base):
+    """Stores hashed 6-digit OTP verification codes with expiry."""
+
+    __tablename__ = "otp_challenges"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    target: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    channel: Mapped[str] = mapped_column(String(32), default="signup", nullable=False)
+    otp_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+
+class LoginEvent(Base):
+    """Audit trail of every user signup and login for admin/teacher analytics."""
+
+    __tablename__ = "login_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    phone: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    auth_method: Mapped[str] = mapped_column(String(32), default="password", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+
+class DuelMatch(Base):
+    """Tracks 1v1 Coding/Pattern Arena challenges vs live player or AlgoBot."""
+
+    __tablename__ = "duel_matches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    challenger_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    challenger_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    opponent_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    opponent_name: Mapped[str] = mapped_column(String(120), default="AlgoBot (Computer)", nullable=False)
+    is_bot: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
+    question_ids_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    challenger_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    opponent_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    winner_name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    coins_awarded: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

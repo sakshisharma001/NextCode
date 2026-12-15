@@ -101,6 +101,62 @@ class AuthAndRbacTests(unittest.TestCase):
         )
         self.assertEqual(allowed.status_code, 200)
 
+    def test_otp_signup_google_and_login_analytics(self) -> None:
+        otp_req = self.client.post(
+            "/auth/request-otp",
+            json={"target": "+91 98765 43210", "channel": "signup"},
+        )
+        self.assertEqual(otp_req.status_code, 200)
+        code = otp_req.json()["dev_otp_preview"]
+        self.assertEqual(len(code), 6)
+
+        signed = self.client.post(
+            "/auth/signup",
+            json={
+                "name": "Aarav Verma",
+                "email": "aarav@nextcode.dev",
+                "phone": "9876543210",
+                "password": "password123",
+                "role": "student",
+                "otp_code": code,
+            },
+        )
+        self.assertEqual(signed.status_code, 201)
+        self.assertTrue(signed.json()["user"]["phone_verified"])
+
+        # OTP login
+        login_otp_req = self.client.post(
+            "/auth/request-otp",
+            json={"target": "9876543210", "channel": "login"},
+        )
+        self.assertEqual(login_otp_req.status_code, 200)
+        otp_login = self.client.post(
+            "/auth/login-otp",
+            json={"target": "9876543210", "otp_code": login_otp_req.json()["dev_otp_preview"]},
+        )
+        self.assertEqual(otp_login.status_code, 200)
+
+        # Continue with Google
+        g_resp = self.client.post(
+            "/auth/google",
+            json={"name": "Meera", "email": "meera@gmail.com", "role": "student"},
+        )
+        self.assertEqual(g_resp.status_code, 200)
+        self.assertEqual(g_resp.json()["user"]["auth_provider"], "google")
+
+        # Teacher views full login audit analytics
+        t_resp = self.client.post("/auth/demo-login", json={"role": "teacher"})
+        t_tok = t_resp.json()["access_token"]
+        analytics = self.client.get(
+            "/auth/login-analytics",
+            headers={"Authorization": f"Bearer {t_tok}"},
+        )
+        self.assertEqual(analytics.status_code, 200)
+        data = analytics.json()
+        self.assertGreaterEqual(data["total_users"], 3)
+        self.assertGreaterEqual(data["total_logins"], 4)
+        self.assertGreaterEqual(data["verified_phones_count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

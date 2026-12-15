@@ -28,6 +28,15 @@ def init_db() -> None:
                     "ADD COLUMN IF NOT EXISTS is_assigned BOOLEAN NOT NULL DEFAULT FALSE"
                 )
             )
+            for col_sql in (
+                "ADD COLUMN IF NOT EXISTS phone VARCHAR(32) NOT NULL DEFAULT ''",
+                "ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN NOT NULL DEFAULT FALSE",
+                "ADD COLUMN IF NOT EXISTS avatar_url TEXT NOT NULL DEFAULT ''",
+                "ADD COLUMN IF NOT EXISTS auth_provider VARCHAR(32) NOT NULL DEFAULT 'email'",
+                "ADD COLUMN IF NOT EXISTS login_count INTEGER NOT NULL DEFAULT 0",
+                "ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ",
+            ):
+                conn.execute(text(f"ALTER TABLE users {col_sql}"))
             conn.execute(
                 text("ALTER TABLE code_drafts DROP CONSTRAINT IF EXISTS uq_draft_problem_lang")
             )

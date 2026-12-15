@@ -9,16 +9,22 @@ from app.data.weekly_questions import WEEKLY_QUESTION_BANK
 from app.models import Base, Submission, TwistAttempt, User
 from app.routes.learning import (
     check_twist1_pattern,
+    get_leaderboard,
     get_next_revision_task,
     get_teacher_insights,
     get_twist_spec,
     get_user_profile,
     get_weekly_test,
+    matchmake_duel,
     run_break_my_code,
     seed_teacher_demo_class,
+    submit_duel_match,
     submit_weekly_test,
+    update_profile_avatar,
 )
 from app.schemas import (
+    AvatarUpdateRequest,
+    DuelSubmitRequest,
     ExecutionRunResponse,
     Twist1CheckRequest,
     Twist2BreakRequest,
@@ -248,6 +254,41 @@ class Day11AndDay12Tests(unittest.TestCase):
         unlocked_ids = {b.id for b in prof.badges if b.unlocked}
         self.assertIn("first-solve", unlocked_ids)
         self.assertIn("weekly-champion", unlocked_ids)
+
+    def test_avatar_leaderboard_and_1v1_computer_arena(self) -> None:
+        updated = update_profile_avatar(
+            AvatarUpdateRequest(avatar_url="data:image/png;base64,iVBORw0KGgo="),
+            db=self.db,
+            current_user=self.student,
+        )
+        self.assertTrue(updated.avatar_url.startswith("data:image/png"))
+
+        duel = matchmake_duel(mode="bot", db=self.db, current_user=self.student)
+        self.assertEqual(duel.opponent_type, "bot")
+        self.assertEqual(len(duel.questions), 4)
+
+        answer_map = {q.question_id: q.correct_option for q in WEEKLY_QUESTION_BANK}
+        duel_res = submit_duel_match(
+            duel.match_id,
+            DuelSubmitRequest(
+                answers=[
+                    WeeklyAnswerItem(
+                        question_id=q.question_id,
+                        selected_option=answer_map[q.question_id],
+                    )
+                    for q in duel.questions
+                ],
+                elapsed_seconds=22,
+            ),
+            db=self.db,
+            current_user=self.student,
+        )
+        self.assertEqual(duel_res.outcome, "win")
+        self.assertEqual(duel_res.coins_earned, 50)
+
+        lb = get_leaderboard(db=self.db, current_user=self.student)
+        self.assertGreaterEqual(len(lb.entries), 1)
+        self.assertIsNotNone(lb.current_user_rank)
 
 
 if __name__ == "__main__":

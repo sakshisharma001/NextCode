@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { Coins, Flame, LogOut, Trophy } from "lucide-react";
-import { AuthScreen } from "./components/AuthScreen";
+import { Coins, Crown, Flame, LogOut, Swords, Trophy } from "lucide-react";
+import { ArenaView } from "./components/ArenaView";
+import { AuthScreen, rememberAccount } from "./components/AuthScreen";
 import { HowItWorksModal } from "./components/HowItWorksModal";
+import { LeaderboardView } from "./components/LeaderboardView";
 import { ProblemWorkspace } from "./components/ProblemWorkspace";
 import { ProfileView } from "./components/ProfileView";
 import { SheetTracker } from "./components/SheetTracker";
@@ -42,7 +44,7 @@ export default function App() {
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authChecking, setAuthChecking] = useState<boolean>(true);
-  const [view, setView] = useState<"problems" | "weekly" | "import" | "profile" | "teacher">("problems");
+  const [view, setView] = useState<"problems" | "weekly" | "arena" | "leaderboard" | "import" | "profile" | "teacher">("problems");
   const [rewardStats, setRewardStats] = useState<{ coins: number; streak: number } | null>(null);
 
   const [sheets, setSheets] = useState<SheetSummary[]>([]);
@@ -222,7 +224,7 @@ export default function App() {
                 setView(user?.role === "teacher" ? "teacher" : "problems");
               }}
             >
-              <div className="brand-mark">NC</div>
+              <img src="/nextcode-logo.jpg" alt="NextCode" className="brand-logo-img" />
               <h1 className="brand-title">NextCode</h1>
             </div>
 
@@ -248,6 +250,28 @@ export default function App() {
                   style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
                 >
                   <Trophy size={13} /> Weekly Test
+                </button>
+                <button
+                  type="button"
+                  className={view === "arena" ? "nav-tab nav-tab-active" : "nav-tab"}
+                  onClick={() => {
+                    setActiveProblemSlug(null);
+                    setView("arena");
+                  }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
+                >
+                  <Swords size={13} /> 1v1 Arena
+                </button>
+                <button
+                  type="button"
+                  className={view === "leaderboard" ? "nav-tab nav-tab-active" : "nav-tab"}
+                  onClick={() => {
+                    setActiveProblemSlug(null);
+                    setView("leaderboard");
+                  }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
+                >
+                  <Crown size={13} /> Leaderboard
                 </button>
                 <button
                   type="button"
@@ -346,11 +370,19 @@ export default function App() {
                 <button
                   type="button"
                   className="btn btn-soft btn-sm"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px" }}
                   onClick={() => {
                     setActiveProblemSlug(null);
                     setView("profile");
                   }}
                 >
+                  <span className="nav-avatar">
+                    {user.avatar_url ? (
+                      <img src={user.avatar_url} alt={user.name} className="avatar-img-cover" />
+                    ) : (
+                      user.name.slice(0, 2).toUpperCase()
+                    )}
+                  </span>
                   {user.name}
                 </button>
                 <button type="button" className="btn btn-soft btn-sm" onClick={handleLogout} title="Sign Out">
@@ -398,6 +430,22 @@ export default function App() {
             }}
             onRewardsUpdated={() => void loadRewardSummary()}
           />
+        ) : view === "arena" ? (
+          <ArenaView
+            userName={user.name}
+            onRewardsUpdated={() => void loadRewardSummary()}
+            onOpenProblem={(slug) => {
+              setActiveProblemTab("description");
+              setActiveRowId(null);
+              setActiveProblemSlug(slug);
+              setView("problems");
+            }}
+          />
+        ) : view === "leaderboard" ? (
+          <LeaderboardView
+            currentUserId={user.id}
+            onChallengeArena={() => setView("arena")}
+          />
         ) : view === "profile" ? (
           <ProfileView
             onOpenProblem={(slug) => {
@@ -407,6 +455,11 @@ export default function App() {
               setView("problems");
             }}
             onOpenWeeklyTest={() => setView("weekly")}
+            onAvatarUpdated={(updatedUser) => {
+              setUser(updatedUser);
+              const tok = getStoredToken();
+              if (tok) rememberAccount({ access_token: tok, token_type: "bearer", user: updatedUser });
+            }}
           />
         ) : loadingSheets ? (
           <div className="lc-card centered-card">

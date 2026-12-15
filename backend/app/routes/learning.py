@@ -10,9 +10,16 @@ from sqlalchemy.orm import Session
 from app.data.problem_bank import PROBLEM_BANK, get_problem
 from app.data.weekly_questions import WEEKLY_QUESTION_BANK
 from app.db import get_db
-from app.models import Sheet, SheetRow, Submission, TwistAttempt, User, WeeklyTestAttempt
+from app.models import DuelMatch, Sheet, SheetRow, Submission, TwistAttempt, User, WeeklyTestAttempt
 from app.schemas import (
     ActivityDay,
+    AvatarUpdateRequest,
+    DuelMatchResponse,
+    DuelRoundResult,
+    DuelSubmitRequest,
+    DuelSubmitResponse,
+    LeaderboardEntry,
+    LeaderboardResponse,
     ProfileResponse,
     ProfileSubmissionItem,
     RevisionTaskResponse,
@@ -768,35 +775,35 @@ def _compute_streak_days(active_dates: set[date]) -> int:
     return streak
 
 
-@router.get("/profile", response_model=ProfileResponse)
-def get_user_profile(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> ProfileResponse:
-    """Return LeetCode-style profile metrics, heatmap, badges, and reward totals."""
+def _compute_user_summary(db: Session, user: User) -> dict:
     submissions = list(
         db.scalars(
             select(Submission)
-            .where(Submission.user_id == current_user.id)
+            .where(Submission.user_id == user.id)
             .order_by(Submission.created_at.desc(), Submission.id.desc())
         ).all()
     )
     twist_attempts = list(
-        db.scalars(
-            select(TwistAttempt).where(TwistAttempt.user_id == current_user.id)
-        ).all()
+        db.scalars(select(TwistAttempt).where(TwistAttempt.user_id == user.id)).all()
     )
     weekly_attempts = list(
         db.scalars(
             select(WeeklyTestAttempt)
-            .where(WeeklyTestAttempt.user_id == current_user.id)
+            .where(WeeklyTestAttempt.user_id == user.id)
             .order_by(WeeklyTestAttempt.created_at.desc(), WeeklyTestAttempt.id.desc())
+        ).all()
+    )
+    duel_matches = list(
+        db.scalars(
+            select(DuelMatch).where(
+                DuelMatch.challenger_id == user.id, DuelMatch.status == "completed"
+            )
         ).all()
     )
     sheet_rows = db.execute(
         select(SheetRow.question, SheetRow.link, SheetRow.status)
         .join(Sheet, SheetRow.sheet_id == Sheet.id)
-        .where(Sheet.user_id == current_user.id)
+        .where(Sheet.user_id == user.id)
     ).all()
 
     solved_slugs: set[str] = set()
@@ -832,6 +839,12 @@ def get_user_profile(
     weekly_xp = sum(w.xp_earned for w in weekly_attempts)
     for w in weekly_attempts:
         day = w.created_at.date() if w.created_at else datetime.now(timezone.utc).date()
+        day_counts[day] = day_counts.get(day, 0) + 1
+
+    duel_wins = sum(1 for d in duel_matches if d.winner_name == user.name)
+    duel_coins = sum(d.coins_awarded for d in duel_matches)
+    for d in duel_matches:
+        day = d.created_at.date() if d.created_at else datetime.now(timezone.utc).date()
         day_counts[day] = day_counts.get(day, 0) + 1
 
     easy_solved = sum(
@@ -887,9 +900,8 @@ def get_user_profile(
         ),
     ]
     badge_coins = sum(b.reward_coins for b in badges if b.unlocked)
-    coins = solved_total * 15 + (t1_count + t2_count) * 20 + weekly_coins + badge_coins
-    xp = solved_total * 50 + (t1_count + t2_count) * 40 + weekly_xp + len(submissions) * 10
-
+    coins = solved_total * 15 + (t1_count + t2_count) * 20 + weekly_coins + duel_coins + badge_coins
+    xp = solved_total * 50 + (t1_count + t2_count) * 40 + weekly_xp + duel_wins * 75 + len(submissions) * 10
     rank_title = (
         "Interview Grandmaster"
         if xp >= 600
@@ -899,8 +911,35 @@ def get_user_profile(
         if xp >= 80
         else "DSA Explorer"
     )
+    return {
+        "submissions": submissions,
+        "weekly_attempts": weekly_attempts,
+        "day_counts": day_counts,
+        "lang_counts": lang_counts,
+        "solved_total": solved_total,
+        "easy_solved": easy_solved,
+        "medium_solved": medium_solved,
+        "sheet_solved": sheet_solved,
+        "sheet_total": sheet_total,
+        "twists_passed": t1_count + t2_count,
+        "duel_wins": duel_wins,
+        "badges": badges,
+        "coins": coins,
+        "xp": xp,
+        "streak_days": _compute_streak_days(set(day_counts.keys())),
+        "rank_title": rank_title,
+    }
 
+
+@router.get("/profile", response_model=ProfileResponse)
+def get_user_profile(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ProfileResponse:
+    """Return LeetCode-style profile metrics, heatmap, badges, and reward totals."""
+    summary = _compute_user_summary(db, current_user)
     today = datetime.now(timezone.utc).date()
+    day_counts: dict[date, int] = summary["day_counts"]
     calendar = [
         ActivityDay(
             date=(today - timedelta(days=offset)).isoformat(),
@@ -922,7 +961,7 @@ def get_user_profile(
             total_count=sub.total_count,
             created_at=sub.created_at,
         )
-        for sub in submissions[:10]
+        for sub in summary["submissions"][:10]
     ]
 
     weekly_hist = [
@@ -935,24 +974,234 @@ def get_user_profile(
             xp_earned=w.xp_earned,
             created_at=w.created_at,
         )
-        for w in weekly_attempts[:8]
+        for w in summary["weekly_attempts"][:8]
     ]
 
     return ProfileResponse(
         user=UserResponse.model_validate(current_user),
-        rank_title=rank_title,
-        xp=xp,
-        coins=coins,
-        streak_days=_compute_streak_days(set(day_counts.keys())),
-        solved_total=solved_total,
-        easy_solved=easy_solved,
-        medium_solved=medium_solved,
-        sheet_solved=sheet_solved,
-        sheet_total=sheet_total,
-        twists_passed=t1_count + t2_count,
-        language_counts=lang_counts,
+        rank_title=summary["rank_title"],
+        xp=summary["xp"],
+        coins=summary["coins"],
+        streak_days=summary["streak_days"],
+        solved_total=summary["solved_total"],
+        easy_solved=summary["easy_solved"],
+        medium_solved=summary["medium_solved"],
+        sheet_solved=summary["sheet_solved"],
+        sheet_total=summary["sheet_total"],
+        twists_passed=summary["twists_passed"],
+        language_counts=summary["lang_counts"],
         activity_calendar=calendar,
-        badges=badges,
+        badges=summary["badges"],
         recent_submissions=recent_subs,
         weekly_history=weekly_hist,
+    )
+
+
+@router.patch("/profile/avatar", response_model=UserResponse)
+def update_profile_avatar(
+    payload: AvatarUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> UserResponse:
+    """Save a custom uploaded image data-URL or safe avatar preset for the current user."""
+    raw = payload.avatar_url.strip()
+    if raw and not (raw.startswith("data:image/") or raw.startswith("https://") or raw.startswith("/")):
+        raise HTTPException(status_code=400, detail="Unsupported avatar image format.")
+    try:
+        current_user.avatar_url = raw
+        db.commit()
+        db.refresh(current_user)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="Database error saving avatar.") from exc
+    return UserResponse.model_validate(current_user)
+
+
+@router.get("/leaderboard", response_model=LeaderboardResponse)
+def get_leaderboard(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> LeaderboardResponse:
+    """Rank all NextCode users by XP, Coins, Solved Count, and 1v1 Duel Wins."""
+    users = list(db.scalars(select(User)).all())
+    scored: list[tuple[int, int, User, dict]] = []
+    for u in users:
+        s = _compute_user_summary(db, u)
+        scored.append((s["xp"], s["coins"], u, s))
+    scored.sort(key=lambda row: (row[0], row[1], row[3]["solved_total"]), reverse=True)
+
+    entries: list[LeaderboardEntry] = []
+    current_rank: int | None = None
+    for idx, (_, _, u, s) in enumerate(scored, start=1):
+        if u.id == current_user.id:
+            current_rank = idx
+        entries.append(
+            LeaderboardEntry(
+                rank=idx,
+                user_id=u.id,
+                name=u.name,
+                avatar_url=u.avatar_url or "",
+                role=u.role,  # type: ignore[arg-type]
+                rank_title=s["rank_title"],
+                coins=s["coins"],
+                xp=s["xp"],
+                solved_total=s["solved_total"],
+                streak_days=s["streak_days"],
+                twists_passed=s["twists_passed"],
+                duel_wins=s["duel_wins"],
+            )
+        )
+    return LeaderboardResponse(entries=entries, current_user_rank=current_rank)
+
+
+@router.post("/arena/matchmake", response_model=DuelMatchResponse)
+def matchmake_duel(
+    mode: str = "auto",
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> DuelMatchResponse:
+    """Pair with an available peer or fallback seamlessly to AlgoBot (Computer Opponent)."""
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=30)
+    human_peer = None
+    if mode != "bot":
+        human_peer = db.scalar(
+            select(DuelMatch)
+            .where(
+                DuelMatch.status == "waiting",
+                DuelMatch.challenger_id != current_user.id,
+                DuelMatch.created_at >= cutoff,
+            )
+            .order_by(DuelMatch.created_at.desc())
+        )
+
+    pool = list(WEEKLY_QUESTION_BANK)
+    random.shuffle(pool)
+    chosen = pool[:4]
+    bot_names = ("AlgoBot · Easy", "WindowWizard Bot · Med", "GraphMaster AI · Pro")
+    bot_name = random.choice(bot_names)
+    bot_diff = "Medium"
+
+    if human_peer is not None:
+        ids = json.loads(human_peer.question_ids_json)
+        id_map = {q.question_id: q for q in WEEKLY_QUESTION_BANK}
+        chosen = [id_map[qid] for qid in ids if qid in id_map] or chosen
+        opponent_name = human_peer.challenger_name
+        opponent_id = human_peer.challenger_id
+        is_bot = False
+        human_peer.status = "paired"
+    else:
+        opponent_name = bot_name
+        opponent_id = None
+        is_bot = True
+
+    match = DuelMatch(
+        challenger_id=current_user.id,
+        challenger_name=current_user.name,
+        opponent_id=opponent_id,
+        opponent_name=opponent_name,
+        is_bot=is_bot,
+        status="active",
+        question_ids_json=json.dumps([q.question_id for q in chosen]),
+    )
+    db.add(match)
+    db.commit()
+    db.refresh(match)
+
+    q_items = []
+    for q in chosen:
+        opts = list(q.options)
+        random.shuffle(opts)
+        q_items.append(
+            WeeklyQuestionItem(
+                question_id=q.question_id,
+                problem_slug=q.problem_slug,
+                problem_title=q.problem_title,
+                topic=q.topic,
+                difficulty=q.difficulty,
+                kind=q.kind,
+                source_pool="1v1 Arena Pool",
+                prompt=q.prompt,
+                options=opts,
+            )
+        )
+
+    return DuelMatchResponse(
+        match_id=match.id,
+        opponent_name=opponent_name,
+        opponent_type="bot" if is_bot else "human",
+        bot_difficulty=bot_diff if is_bot else "Live Peer",
+        questions=q_items,
+    )
+
+
+@router.post("/arena/{match_id}/submit", response_model=DuelSubmitResponse)
+def submit_duel_match(
+    match_id: int,
+    payload: DuelSubmitRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> DuelSubmitResponse:
+    """Grade a 1v1 Arena match against Computer Bot or peer and award win Coins/XP."""
+    match = db.get(DuelMatch, match_id)
+    if match is None or match.challenger_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Arena match not found.")
+
+    spec_map = {q.question_id: q for q in WEEKLY_QUESTION_BANK}
+    player_score = 0
+    rounds: list[DuelRoundResult] = []
+    for ans in payload.answers:
+        spec = spec_map.get(ans.question_id)
+        if spec is None:
+            continue
+        ok = ans.selected_option.strip() == spec.correct_option
+        if ok:
+            player_score += 1
+        rounds.append(
+            DuelRoundResult(
+                question_id=spec.question_id,
+                problem_slug=spec.problem_slug,
+                problem_title=spec.problem_title,
+                is_correct=ok,
+                correct_option=spec.correct_option,
+                explanation=spec.explanation,
+            )
+        )
+
+    total = len(rounds) or 4
+    opp_score = random.choice([2, 2, 3]) if match.is_bot else random.randint(2, total)
+    if player_score > opp_score:
+        outcome = "win"
+        coins = 50
+        xp = 80
+        winner = current_user.name
+    elif player_score == opp_score:
+        outcome = "draw"
+        coins = 25
+        xp = 40
+        winner = "Draw"
+    else:
+        outcome = "loss"
+        coins = 10
+        xp = 20
+        winner = match.opponent_name
+
+    match.challenger_score = player_score
+    match.opponent_score = opp_score
+    match.winner_name = winner
+    match.coins_awarded = coins
+    match.status = "completed"
+    match.completed_at = datetime.now(timezone.utc)
+    db.commit()
+
+    return DuelSubmitResponse(
+        match_id=match.id,
+        opponent_name=match.opponent_name,
+        is_bot=match.is_bot,
+        player_score=player_score,
+        opponent_score=opp_score,
+        total_questions=total,
+        outcome=outcome,
+        coins_earned=coins,
+        xp_earned=xp,
+        rounds=rounds,
     )

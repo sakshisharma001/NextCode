@@ -7,8 +7,54 @@ export interface AuthUser {
   id: number;
   name: string;
   email: string;
+  phone?: string;
+  phone_verified?: boolean;
+  avatar_url?: string;
+  auth_provider?: string;
+  login_count?: number;
+  last_login_at?: string | null;
   role: UserRole;
   created_at: string;
+}
+
+export interface OtpResponse {
+  sent: boolean;
+  target: string;
+  expires_in_seconds: number;
+  delivery_channel: string;
+  dev_otp_preview?: string | null;
+  message: string;
+}
+
+export interface LoginUserItem {
+  id: number;
+  name: string;
+  email: string;
+  phone: string;
+  phone_verified: boolean;
+  role: UserRole;
+  auth_provider: string;
+  login_count: number;
+  last_login_at: string | null;
+  created_at: string;
+}
+
+export interface LoginEventItem {
+  id: number;
+  user_name: string;
+  email: string;
+  phone: string;
+  role: string;
+  auth_method: string;
+  created_at: string;
+}
+
+export interface LoginAnalyticsResponse {
+  total_users: number;
+  total_logins: number;
+  verified_phones_count: number;
+  users: LoginUserItem[];
+  recent_events: LoginEventItem[];
 }
 
 export interface AuthTokenResponse {
@@ -303,4 +349,54 @@ export interface ProfileResponse {
   badges: RewardBadge[];
   recent_submissions: ProfileSubmissionItem[];
   weekly_history: WeeklyHistoryItem[];
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  user_id: number;
+  name: string;
+  avatar_url: string;
+  role: UserRole;
+  rank_title: string;
+  coins: number;
+  xp: number;
+  solved_total: number;
+  streak_days: number;
+  twists_passed: number;
+  duel_wins: number;
+}
+
+export interface LeaderboardResponse {
+  entries: LeaderboardEntry[];
+  current_user_rank: number | null;
+}
+
+export interface DuelMatchResponse {
+  match_id: number;
+  opponent_name: string;
+  opponent_type: "human" | "bot";
+  bot_difficulty: string;
+  questions: WeeklyQuestionItem[];
+}
+
+export interface DuelRoundResult {
+  question_id: string;
+  problem_slug: string;
+  problem_title: string;
+  is_correct: boolean;
+  correct_option: string;
+  explanation: string;
+}
+
+export interface DuelSubmitResponse {
+  match_id: number;
+  opponent_name: string;
+  is_bot: boolean;
+  player_score: number;
+  opponent_score: number;
+  total_questions: number;
+  outcome: "win" | "draw" | "loss";
+  coins_earned: number;
+  xp_earned: number;
+  rounds: DuelRoundResult[];
 }

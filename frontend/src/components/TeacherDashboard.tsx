@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { RefreshCw, Share2, Users } from "lucide-react";
+import { RefreshCw, Share2, ShieldCheck, Users } from "lucide-react";
 import { apiFetch } from "../lib/api";
-import type { SheetSummary, TeacherInsights } from "../types/sheet";
+import type { LoginAnalyticsResponse, SheetSummary, TeacherInsights } from "../types/sheet";
 
 export function TeacherDashboard() {
   const [insights, setInsights] = useState<TeacherInsights | null>(null);
+  const [loginStats, setLoginStats] = useState<LoginAnalyticsResponse | null>(null);
+  const [activeTab, setActiveTab] = useState<"mastery" | "logins">("mastery");
   const [sheets, setSheets] = useState<SheetSummary[]>([]);
   const [selectedSheetId, setSelectedSheetId] = useState<string>("");
   const [assignMessage, setAssignMessage] = useState<string | null>(null);
@@ -16,15 +18,19 @@ export function TeacherDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const [insRes, sheetsRes] = await Promise.all([
+      const [insRes, sheetsRes, loginRes] = await Promise.all([
         apiFetch("/api/learning/teacher/insights"),
         apiFetch("/api/sheets"),
+        apiFetch("/api/auth/login-analytics"),
       ]);
       if (!insRes.ok) {
         setError(`Failed to load teacher insights (HTTP ${insRes.status})`);
         return;
       }
       setInsights((await insRes.json()) as TeacherInsights);
+      if (loginRes.ok) {
+        setLoginStats((await loginRes.json()) as LoginAnalyticsResponse);
+      }
       if (sheetsRes.ok) {
         const list = (await sheetsRes.json()) as SheetSummary[];
         setSheets(list);
@@ -83,9 +89,9 @@ export function TeacherDashboard() {
 
   return (
     <section className="lc-card">
-      <div className="toolbar" style={{ marginBottom: 0 }}>
+      <div className="toolbar" style={{ marginBottom: 14 }}>
         <div>
-          <h2 className="card-title">Teacher Concept Insights</h2>
+          <h2 className="card-title">Teacher &amp; Admin Analytics</h2>
           <p className="card-subtitle">
             Assigned Sheet: <strong>{insights?.assigned_sheet_title ?? "Default Sheet"}</strong> • Focus:{" "}
             <code>{insights?.problem_slug ?? "minimum-size-subarray-sum"}</code>
@@ -134,7 +140,25 @@ export function TeacherDashboard() {
         </div>
       )}
 
-      {insights && (
+      <div className="segmented" style={{ marginBottom: 16 }}>
+        <button
+          type="button"
+          className={activeTab === "mastery" ? "seg-btn seg-btn-active" : "seg-btn"}
+          onClick={() => setActiveTab("mastery")}
+        >
+          Class Mastery
+        </button>
+        <button
+          type="button"
+          className={activeTab === "logins" ? "seg-btn seg-btn-active" : "seg-btn"}
+          onClick={() => setActiveTab("logins")}
+        >
+          <ShieldCheck size={13} style={{ marginRight: 5 }} />
+          User Logins &amp; OTP ({loginStats?.total_users ?? 0})
+        </button>
+      </div>
+
+      {activeTab === "mastery" && insights && (
         <>
           <div className="kpi-row">
             <div className="kpi-tile">
@@ -228,6 +252,87 @@ export function TeacherDashboard() {
               </table>
             </div>
           )}
+        </>
+      )}
+
+      {activeTab === "logins" && loginStats && (
+        <>
+          <div className="kpi-row">
+            <div className="kpi-tile">
+              <div className="kpi-value">{loginStats.total_users}</div>
+              <div className="card-subtitle">Registered Accounts</div>
+            </div>
+            <div className="kpi-tile">
+              <div className="kpi-value">{loginStats.total_logins}</div>
+              <div className="card-subtitle">Total Sign-Ins Recorded</div>
+            </div>
+            <div className="kpi-tile">
+              <div className="kpi-value">{loginStats.verified_phones_count}</div>
+              <div className="card-subtitle">OTP Verified Numbers</div>
+            </div>
+          </div>
+
+          <h3 className="card-title" style={{ marginTop: 18, marginBottom: 8 }}>Registered Users</h3>
+          <div className="table-shell">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Mobile</th>
+                  <th>Method</th>
+                  <th>Logins</th>
+                  <th>Last Login</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loginStats.users.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <strong>{u.name}</strong>{" "}
+                      <span className="badge">{u.role}</span>
+                    </td>
+                    <td>{u.email}</td>
+                    <td>
+                      {u.phone || "—"}{" "}
+                      {u.phone_verified && <span className="badge badge-green">OTP ✓</span>}
+                    </td>
+                    <td><span className="badge badge-blue">{u.auth_provider}</span></td>
+                    <td><strong>{u.login_count}</strong></td>
+                    <td style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                      {u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <h3 className="card-title" style={{ marginTop: 18, marginBottom: 8 }}>Recent Login Activity</h3>
+          <div className="table-shell">
+            <table>
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Email / Mobile</th>
+                  <th>Auth Method</th>
+                  <th>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loginStats.recent_events.map((ev) => (
+                  <tr key={ev.id}>
+                    <td><strong>{ev.user_name}</strong></td>
+                    <td>{ev.email}{ev.phone ? ` · ${ev.phone}` : ""}</td>
+                    <td><span className="badge badge-amber">{ev.auth_method}</span></td>
+                    <td style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                      {new Date(ev.created_at).toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </section>

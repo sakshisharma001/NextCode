@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
-import { Award, CheckCircle2, Code2, Coins, Flame, Lock, Trophy } from "lucide-react";
+import { ChangeEvent, useEffect, useRef, useState } from "react";
+import { Award, Camera, CheckCircle2, Code2, Coins, Flame, Lock, ShieldCheck, Trophy } from "lucide-react";
 import { apiFetch } from "../lib/api";
-import type { ProfileResponse, SupportedLanguage } from "../types/sheet";
+import type { AuthUser, ProfileResponse, SupportedLanguage } from "../types/sheet";
 
 interface ProfileViewProps {
   onOpenProblem: (slug: string) => void;
   onOpenWeeklyTest: () => void;
+  onAvatarUpdated?: (updatedUser: AuthUser) => void;
 }
 
 const LANG_DISPLAY: Record<SupportedLanguage, string> = {
@@ -23,11 +24,61 @@ function heatClass(count: number): string {
   return "heatmap-cell";
 }
 
-export function ProfileView({ onOpenProblem, onOpenWeeklyTest }: ProfileViewProps) {
+export function ProfileView({ onOpenProblem, onOpenWeeklyTest, onAvatarUpdated }: ProfileViewProps) {
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [tab, setTab] = useState<"submissions" | "weekly">("submissions");
   const [loading, setLoading] = useState<boolean>(true);
+  const [uploadingAvatar, setUploadingAvatar] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleAvatarChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setUploadingAvatar(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = 160;
+            canvas.height = 160;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+              resolve(String(reader.result));
+              return;
+            }
+            const side = Math.min(img.width, img.height);
+            const sx = (img.width - side) / 2;
+            const sy = (img.height - side) / 2;
+            ctx.drawImage(img, sx, sy, side, side, 0, 0, 160, 160);
+            resolve(canvas.toDataURL("image/jpeg", 0.85));
+          };
+          img.onerror = reject;
+          img.src = String(reader.result);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      const res = await apiFetch("/api/learning/profile/avatar", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatar_url: dataUrl }),
+      });
+      if (res.ok) {
+        const updatedUser = (await res.json()) as AuthUser;
+        setProfile((prev) => (prev ? { ...prev, user: updatedUser } : prev));
+        onAvatarUpdated?.(updatedUser);
+      }
+    } catch {
+      setError("Could not upload profile picture.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -87,11 +138,42 @@ export function ProfileView({ onOpenProblem, onOpenWeeklyTest }: ProfileViewProp
       <aside style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div className="lc-card">
           <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 14 }}>
-            <div className="profile-avatar">{initials || "NC"}</div>
+            <div className="avatar-upload-wrap">
+              <div className="profile-avatar">
+                {profile.user.avatar_url ? (
+                  <img src={profile.user.avatar_url} alt={profile.user.name} className="avatar-img-cover" />
+                ) : (
+                  initials || "NC"
+                )}
+              </div>
+              <button
+                type="button"
+                className="avatar-edit-btn"
+                disabled={uploadingAvatar}
+                onClick={() => fileInputRef.current?.click()}
+                title="Upload profile picture"
+              >
+                <Camera size={12} />
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                style={{ display: "none" }}
+                onChange={(e) => void handleAvatarChange(e)}
+              />
+            </div>
             <div>
               <h2 className="card-title" style={{ margin: 0 }}>{profile.user.name}</h2>
               <div className="card-subtitle" style={{ margin: "2px 0 6px" }}>{profile.user.email}</div>
-              <span className="badge badge-amber">{profile.rank_title}</span>
+              <div className="btn-row">
+                <span className="badge badge-amber">{profile.rank_title}</span>
+                {profile.user.phone_verified && (
+                  <span className="badge badge-green">
+                    <ShieldCheck size={11} /> OTP Verified
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 

@@ -12,13 +12,40 @@ UserRole = Literal["student", "teacher"]
 class SignupRequest(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     email: str = Field(min_length=4, max_length=255)
+    phone: str = Field(default="", max_length=32)
     password: str = Field(min_length=6, max_length=128)
     role: UserRole = "student"
+    otp_code: str | None = Field(default=None, max_length=10)
 
 
 class LoginRequest(BaseModel):
     email: str = Field(min_length=4, max_length=255)
     password: str = Field(min_length=1, max_length=128)
+
+
+class OtpRequest(BaseModel):
+    target: str = Field(min_length=4, max_length=255)
+    channel: Literal["signup", "login"] = "signup"
+
+
+class OtpResponse(BaseModel):
+    sent: bool
+    target: str
+    expires_in_seconds: int
+    delivery_channel: str
+    dev_otp_preview: str | None = None
+    message: str
+
+
+class OtpLoginRequest(BaseModel):
+    target: str = Field(min_length=4, max_length=255)
+    otp_code: str = Field(min_length=4, max_length=10)
+
+
+class GoogleAuthRequest(BaseModel):
+    email: str = Field(min_length=4, max_length=255)
+    name: str = Field(min_length=2, max_length=120)
+    role: UserRole = "student"
 
 
 class DemoLoginRequest(BaseModel):
@@ -31,8 +58,45 @@ class UserResponse(BaseModel):
     id: int
     name: str
     email: str
+    phone: str = ""
+    phone_verified: bool = False
+    avatar_url: str = ""
+    auth_provider: str = "email"
+    login_count: int = 0
+    last_login_at: datetime | None = None
     role: UserRole
     created_at: datetime
+
+
+class LoginUserItem(BaseModel):
+    id: int
+    name: str
+    email: str
+    phone: str
+    phone_verified: bool
+    role: UserRole
+    auth_provider: str
+    login_count: int
+    last_login_at: datetime | None = None
+    created_at: datetime
+
+
+class LoginEventItem(BaseModel):
+    id: int
+    user_name: str
+    email: str
+    phone: str
+    role: str
+    auth_method: str
+    created_at: datetime
+
+
+class LoginAnalyticsResponse(BaseModel):
+    total_users: int
+    total_logins: int
+    verified_phones_count: int
+    users: list[LoginUserItem]
+    recent_events: list[LoginEventItem]
 
 
 class AuthTokenResponse(BaseModel):
@@ -423,3 +487,62 @@ class ProfileResponse(BaseModel):
     badges: list[RewardBadge]
     recent_submissions: list[ProfileSubmissionItem]
     weekly_history: list[WeeklyHistoryItem]
+
+
+class AvatarUpdateRequest(BaseModel):
+    avatar_url: str = Field(max_length=450000)
+
+
+class LeaderboardEntry(BaseModel):
+    rank: int
+    user_id: int
+    name: str
+    avatar_url: str
+    role: UserRole
+    rank_title: str
+    coins: int
+    xp: int
+    solved_total: int
+    streak_days: int
+    twists_passed: int
+    duel_wins: int
+
+
+class LeaderboardResponse(BaseModel):
+    entries: list[LeaderboardEntry]
+    current_user_rank: int | None = None
+
+
+class DuelMatchResponse(BaseModel):
+    match_id: int
+    opponent_name: str
+    opponent_type: Literal["human", "bot"]
+    bot_difficulty: str
+    questions: list[WeeklyQuestionItem]
+
+
+class DuelSubmitRequest(BaseModel):
+    answers: list[WeeklyAnswerItem]
+    elapsed_seconds: int = Field(ge=1, le=3600)
+
+
+class DuelRoundResult(BaseModel):
+    question_id: str
+    problem_slug: str
+    problem_title: str
+    is_correct: bool
+    correct_option: str
+    explanation: str
+
+
+class DuelSubmitResponse(BaseModel):
+    match_id: int
+    opponent_name: str
+    is_bot: bool
+    player_score: int
+    opponent_score: int
+    total_questions: int
+    outcome: Literal["win", "draw", "loss"]
+    coins_earned: int
+    xp_earned: int
+    rounds: list[DuelRoundResult]
