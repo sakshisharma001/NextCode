@@ -1,51 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="bg" x1="8" y1="8" x2="120" y2="120" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#232329"/>
-      <stop offset="100%" stop-color="#0E0E12"/>
+    <linearGradient id="bgObsidian" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#222228"/>
+      <stop offset="100%" stop-color="#111115"/>
     </linearGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFA116" stop-opacity="0.55"/>
-      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.14"/>
-      <stop offset="100%" stop-color="#2CBB5D" stop-opacity="0.55"/>
-    </linearGradient>
-    <linearGradient id="amberArrow" x1="58" y1="34" x2="102" y2="94" gradientUnits="userSpaceOnUse">
+    <linearGradient id="goldGrad" x1="48" y1="30" x2="100" y2="98" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFD166"/>
-      <stop offset="60%" stop-color="#FFA116"/>
-      <stop offset="100%" stop-color="#FF7A00"/>
+      <stop offset="50%" stop-color="#FFA116"/>
+      <stop offset="100%" stop-color="#F97316"/>
+    </linearGradient>
+    <linearGradient id="mintGrad" x1="72" y1="30" x2="104" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4ADE80"/>
+      <stop offset="100%" stop-color="#10B981"/>
     </linearGradient>
   </defs>
 
-  <!-- Rounded Squircle Base -->
-  <rect x="3" y="3" width="122" height="122" rx="28" fill="url(#bg)" stroke="url(#rim)" stroke-width="2.5"/>
+  <rect width="128" height="128" rx="28" fill="url(#bgObsidian)"/>
+  <rect x="1.5" y="1.5" width="125" height="125" rx="26.5" stroke="#FFFFFF" stroke-opacity="0.1"/>
 
-  <!-- Left: Practice Sheet Card -->
-  <rect x="22" y="28" width="44" height="72" rx="10" fill="#1C1C22" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2.5"/>
-  <!-- Sheet Header Tab -->
-  <rect x="28" y="36" width="22" height="5.5" rx="2.75" fill="#9CA3AF"/>
-  <!-- Row 1: Solved (Green check dot + bar) -->
-  <circle cx="32" cy="53" r="4.5" fill="#2CBB5D"/>
-  <rect x="41" y="50" width="19" height="6" rx="3" fill="#2CBB5D" fill-opacity="0.85"/>
-  <!-- Row 2: Active Coding (Amber dot + bar) -->
-  <circle cx="32" cy="69" r="4.5" fill="#FFA116"/>
-  <rect x="41" y="66" width="19" height="6" rx="3" fill="#FFA116"/>
-  <!-- Row 3: Next / Todo -->
-  <circle cx="32" cy="85" r="4.5" fill="#52525B"/>
-  <rect x="41" y="82" width="15" height="6" rx="3" fill="#52525B"/>
-
-  <!-- Right: Forward Code Chevron '>' + '/' emerging from the Sheet (Next + Code) -->
+  <!-- Minimalist Sheet / Code Prism: sharp angular < / > -->
+  <!-- Left '<' bracket in crisp white -->
   <path
-    d="M72 38L98 64L72 90"
-    stroke="url(#amberArrow)"
-    stroke-width="11"
+    d="M42 36L20 64L42 92"
+    stroke="#F4F4F5"
+    stroke-width="9.5"
     stroke-linecap="round"
     stroke-linejoin="round"
   />
-  <!-- Green upward Growth/Twist arrow above '>' -->
+
+  <!-- Center '/' slash in glowing Amber -->
   <path
-    d="M84 36L104 26M104 26L99 42M104 26L88 26"
-    stroke="#2CBB5D"
-    stroke-width="6.5"
+    d="M71 30L57 98"
+    stroke="url(#goldGrad)"
+    stroke-width="9.5"
+    stroke-linecap="round"
+  />
+
+  <!-- Right '>' forward chevron in Emerald -->
+  <path
+    d="M86 36L108 64L86 92"
+    stroke="url(#mintGrad)"
+    stroke-width="9.5"
     stroke-linecap="round"
     stroke-linejoin="round"
   />
