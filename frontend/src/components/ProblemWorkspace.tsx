@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
+import { InterviewTwistPanel } from "./InterviewTwistPanel";
 import type {
   ApproachReviewResult,
   DryRunStep,
@@ -38,6 +39,7 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
 
   const [language, setLanguage] = useState<SupportedLanguage>("python");
   const [uiLang, setUiLang] = useState<UiLanguage>("en");
+  const [activeTab, setActiveTab] = useState<"code" | "twist">("code");
   const [drafts, setDrafts] = useState<Record<SupportedLanguage, string>>({
     cpp: "",
     java: "",
@@ -405,6 +407,28 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
         </div>
       </div>
 
+      <div className="workspace-tabs">
+        <button
+          type="button"
+          className={activeTab === "code" ? "btn-primary" : "btn-secondary"}
+          onClick={() => setActiveTab("code")}
+        >
+          Problem &amp; Code
+        </button>
+        <button
+          type="button"
+          className={activeTab === "twist" ? "btn-primary" : "btn-secondary"}
+          onClick={() => setActiveTab("twist")}
+        >
+          Interview Twist &amp; Revision
+        </button>
+      </div>
+
+      {activeTab === "twist" ? (
+        <div style={{ marginTop: 16 }}>
+          <InterviewTwistPanel slug={slug} language={language} uiLang={uiLang} />
+        </div>
+      ) : (
       <div className="workspace-grid">
         <div className="problem-pane">
           <p className="statement">{problem.statement}</p>
@@ -640,6 +664,7 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
           )}
         </div>
       </div>
+      )}
     </section>
   );
 }

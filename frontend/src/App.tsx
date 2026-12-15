@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ProblemWorkspace } from "./components/ProblemWorkspace";
 import { SheetTracker } from "./components/SheetTracker";
 import { SheetUploadPreview } from "./components/SheetUploadPreview";
+import { TeacherDashboard } from "./components/TeacherDashboard";
 import type { SheetDetail, SheetRow, SheetSummary } from "./types/sheet";
 import "./styles.css";
 
@@ -21,6 +22,7 @@ export default function App() {
   const [sheets, setSheets] = useState<SheetSummary[]>([]);
   const [activeSheet, setActiveSheet] = useState<SheetDetail | null>(null);
   const [activeProblemSlug, setActiveProblemSlug] = useState<string | null>(null);
+  const [role, setRole] = useState<"student" | "teacher">("student");
   const [showUploader, setShowUploader] = useState<boolean>(false);
   const [loadingSheets, setLoadingSheets] = useState<boolean>(true);
 
@@ -133,7 +135,25 @@ export default function App() {
           <p className="subtitle">Sheet-First Multilingual DSA Placement Prep</p>
         </div>
 
-        <div className={badgeClass} title={healthError ?? undefined}>
+        <div className="button-row" style={{ alignItems: "center" }}>
+          <div className="lang-toggle" role="group" aria-label="Role switcher">
+            <button
+              type="button"
+              className={role === "student" ? "btn-small btn-small-active" : "btn-small"}
+              onClick={() => setRole("student")}
+            >
+              Student View
+            </button>
+            <button
+              type="button"
+              className={role === "teacher" ? "btn-small btn-small-active" : "btn-small"}
+              onClick={() => setRole("teacher")}
+            >
+              Teacher View
+            </button>
+          </div>
+
+          <div className={badgeClass} title={healthError ?? undefined}>
           <span>
             {healthLoading
               ? "Checking API..."
@@ -147,9 +167,14 @@ export default function App() {
             Refresh
           </button>
         </div>
+        </div>
       </header>
 
-      <div className="sheet-nav">
+      {role === "teacher" ? (
+        <TeacherDashboard />
+      ) : (
+        <>
+          <div className="sheet-nav">
         <div className="sheet-nav-left">
           {sheets.length > 0 && (
             <label className="filter-label">
@@ -212,6 +237,8 @@ export default function App() {
           onRowUpdated={handleRowUpdated}
           onOpenProblem={(slug) => setActiveProblemSlug(slug)}
         />
+      )}
+        </>
       )}
     </main>
   );

@@ -138,3 +138,57 @@ export interface ApproachReviewResult {
   tradeoffs: string;
   better_approach: string;
 }
+
+export interface TwistSpec {
+  problem_slug: string;
+  twist1_title: string;
+  twist1_story: string;
+  twist1_options: string[];
+  twist2_title: string;
+  twist2_condition: string;
+  twist2_default_counterexample_target: number;
+  twist2_default_counterexample_nums: number[];
+  twist1_passed: boolean;
+  twist2_prediction: string;
+  twist2_reason: string;
+  twist2_adapted: boolean;
+}
+
+export interface Twist1Result {
+  passed: boolean;
+  feedback: string;
+}
+
+export interface Twist2Result {
+  broken: boolean;
+  old_algo_output: number;
+  true_optimal_output: number;
+  feedback: string;
+}
+
+export interface RevisionTask {
+  headline: string;
+  reason: string;
+  recommended_action: string;
+  priority: "high" | "medium" | "normal";
+}
+
+export interface StudentMasteryRow {
+  student_name: string;
+  base_solved: boolean;
+  twist1_passed: boolean;
+  twist2_adapted: boolean;
+  attempts_count: number;
+  status_label: string;
+}
+
+export interface TeacherInsights {
+  problem_slug: string;
+  assigned_sheet_title: string | null;
+  total_students: number;
+  base_solved_count: number;
+  twist1_passed_count: number;
+  twist2_adapted_count: number;
+  weakest_concept: string;
+  students: StudentMasteryRow[];
+}

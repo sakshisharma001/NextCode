@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -90,4 +90,24 @@ class Submission(Base):
     error_output: Mapped[str] = mapped_column(Text, default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+
+class TwistAttempt(Base):
+    """Tracks student progress across Twist 1 (pattern) and Twist 2 (adaptation)."""
+
+    __tablename__ = "twist_attempts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    student_name: Mapped[str] = mapped_column(String(120), default="Sakshi (You)", nullable=False)
+    problem_slug: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    base_solved: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    twist1_pattern_guess: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    twist1_passed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    twist2_prediction: Mapped[str] = mapped_column(String(16), default="", nullable=False)
+    twist2_reason: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    twist2_counterexample: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    twist2_adapted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
     )

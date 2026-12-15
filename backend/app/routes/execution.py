@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.data.problem_bank import get_problem
 from app.db import get_db
-from app.models import Submission
+from app.models import Submission, TwistAttempt
 from app.schemas import (
     ExecutionRunRequest,
     ExecutionRunResponse,
@@ -137,6 +137,23 @@ def submit_code(
     saved_to_db = True
     try:
         db.add(submission)
+        if verdict == "Accepted":
+            attempt = db.scalar(
+                select(TwistAttempt).where(
+                    TwistAttempt.student_name == "Sakshi (You)",
+                    TwistAttempt.problem_slug == payload.problem_slug,
+                )
+            )
+            if attempt is None:
+                db.add(
+                    TwistAttempt(
+                        student_name="Sakshi (You)",
+                        problem_slug=payload.problem_slug,
+                        base_solved=True,
+                    )
+                )
+            else:
+                attempt.base_solved = True
         db.commit()
         db.refresh(submission)
     except SQLAlchemyError:

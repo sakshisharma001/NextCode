@@ -1,0 +1,130 @@
+import unittest
+from unittest.mock import patch
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.models import Base, TwistAttempt
+from app.routes.learning import (
+    check_twist1_pattern,
+    get_next_revision_task,
+    get_teacher_insights,
+    get_twist_spec,
+    run_break_my_code,
+    seed_teacher_demo_class,
+)
+from app.schemas import (
+    ExecutionRunResponse,
+    Twist1CheckRequest,
+    Twist2BreakRequest,
+)
+
+
+class Day11AndDay12Tests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.engine = create_engine(
+            "sqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(bind=self.engine)
+        self.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
+        self.db: Session = self.SessionLocal()
+
+    def tearDown(self) -> None:
+        self.db.close()
+        Base.metadata.drop_all(bind=self.engine)
+        self.engine.dispose()
+
+    def test_twist1_break_my_code_and_revision_progression(self) -> None:
+        spec = get_twist_spec("minimum-size-subarray-sum", db=self.db)
+        self.assertEqual(spec.twist2_default_counterexample_target, 4)
+        self.assertEqual(spec.twist2_default_counterexample_nums, [-2, 5])
+
+        # Stage 0: Base not solved yet
+        rev0 = get_next_revision_task("minimum-size-subarray-sum", db=self.db)
+        self.assertIn("Base Problem", rev0.headline)
+
+        # Mark base solved
+        self.db.add(
+            TwistAttempt(
+                student_name="Sakshi (You)",
+                problem_slug="minimum-size-subarray-sum",
+                base_solved=True,
+            )
+        )
+        self.db.commit()
+
+        rev1 = get_next_revision_task("minimum-size-subarray-sum", db=self.db)
+        self.assertIn("Twist 1", rev1.headline)
+
+        # Wrong Twist 1 guess
+        bad_t1 = check_twist1_pattern(
+            "minimum-size-subarray-sum",
+            Twist1CheckRequest(selected_pattern="Breadth-First Search (BFS)", ui_lang="en"),
+            db=self.db,
+        )
+        self.assertFalse(bad_t1.passed)
+
+        # Correct Twist 1 guess
+        ok_t1 = check_twist1_pattern(
+            "minimum-size-subarray-sum",
+            Twist1CheckRequest(selected_pattern="Sliding Window (Two Pointers)", ui_lang="hinglish"),
+            db=self.db,
+        )
+        self.assertTrue(ok_t1.passed)
+
+        rev2 = get_next_revision_task("minimum-size-subarray-sum", db=self.db)
+        self.assertIn("Twist 2", rev2.headline)
+
+        # Run Break My Code on target=4, nums=[-2, 5] (old algo returns 0, true answer is 1)
+        with patch(
+            "app.routes.learning.execute_on_judge0",
+            return_value=ExecutionRunResponse(
+                language="python",
+                judge0_language_id=71,
+                judge0_language_name="Python",
+                status_id=3,
+                status_description="Accepted",
+                stdout="0\n",
+                stderr="",
+                compile_output="",
+            ),
+        ):
+            t2 = run_break_my_code(
+                "minimum-size-subarray-sum",
+                Twist2BreakRequest(
+                    prediction="no",
+                    reason="Negative numbers break monotonic window sum.",
+                    target=4,
+                    nums=[-2, 5],
+                    language="python",
+                    ui_lang="hinglish",
+                ),
+                db=self.db,
+            )
+        self.assertTrue(t2.broken)
+        self.assertEqual(t2.old_algo_output, 0)
+        self.assertEqual(t2.true_optimal_output, 1)
+
+        rev3 = get_next_revision_task("minimum-size-subarray-sum", db=self.db)
+        self.assertIn("Next Sheet Topic", rev3.headline)
+
+    def test_teacher_demo_seed_and_weakest_concept_aggregation(self) -> None:
+        seeded = seed_teacher_demo_class(db=self.db)
+        self.assertEqual(seeded.total_students, 3)
+        self.assertEqual(seeded.base_solved_count, 3)
+        self.assertEqual(seeded.twist1_passed_count, 2)
+        self.assertEqual(seeded.twist2_adapted_count, 1)
+        self.assertIn("Twist 2", seeded.weakest_concept)
+
+        # Idempotent re-seed does not duplicate peer rows
+        insights = seed_teacher_demo_class(db=self.db)
+        self.assertEqual(insights.total_students, 3)
+        fetched = get_teacher_insights(db=self.db)
+        self.assertEqual(len(fetched.students), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

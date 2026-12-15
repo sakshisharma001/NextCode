@@ -547,6 +547,64 @@ body {
   color: #1e3a8a;
 }
 
+.workspace-tabs {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.twist-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.twist-card {
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+}
+
+.twist-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.twist-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.kpi-card {
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.kpi-num {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #1e3a8a;
+}
+
 .topic-groups {
   margin-top: 16px;
   display: flex;

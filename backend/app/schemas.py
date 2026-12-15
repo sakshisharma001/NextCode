@@ -217,3 +217,72 @@ class ApproachReviewResponse(BaseModel):
     summary: str
     tradeoffs: str
     better_approach: str
+
+
+class TwistSpecResponse(BaseModel):
+    problem_slug: str
+    twist1_title: str
+    twist1_story: str
+    twist1_options: list[str]
+    twist2_title: str
+    twist2_condition: str
+    twist2_default_counterexample_target: int
+    twist2_default_counterexample_nums: list[int]
+    twist1_passed: bool = False
+    twist2_prediction: str = ""
+    twist2_reason: str = ""
+    twist2_adapted: bool = False
+
+
+class Twist1CheckRequest(BaseModel):
+    selected_pattern: str
+    ui_lang: UiLanguage = "en"
+
+
+class Twist1CheckResponse(BaseModel):
+    passed: bool
+    feedback: str
+
+
+class Twist2BreakRequest(BaseModel):
+    prediction: Literal["yes", "no"]
+    reason: str = Field(min_length=8, max_length=1000)
+    target: int
+    nums: list[int] = Field(min_length=1, max_length=50)
+    language: SupportedLanguage = "python"
+    source_code: str | None = None
+    ui_lang: UiLanguage = "en"
+
+
+class Twist2BreakResponse(BaseModel):
+    broken: bool
+    old_algo_output: int
+    true_optimal_output: int
+    feedback: str
+
+
+class RevisionTaskResponse(BaseModel):
+    headline: str
+    reason: str
+    recommended_action: str
+    priority: Literal["high", "medium", "normal"]
+
+
+class StudentMasteryRow(BaseModel):
+    student_name: str
+    base_solved: bool
+    twist1_passed: bool
+    twist2_adapted: bool
+    attempts_count: int
+    status_label: str
+
+
+class TeacherInsightsResponse(BaseModel):
+    problem_slug: str
+    assigned_sheet_title: str | None
+    total_students: int
+    base_solved_count: int
+    twist1_passed_count: int
+    twist2_adapted_count: int
+    weakest_concept: str
+    students: list[StudentMasteryRow]
