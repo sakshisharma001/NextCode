@@ -74,7 +74,7 @@ def _get_or_create_attempt(db: Session, slug: str, student_name: str = DEFAULT_S
 @router.get("/twists/{slug}", response_model=TwistSpecResponse)
 def get_twist_spec(slug: str, db: Session = Depends(get_db)) -> TwistSpecResponse:
     """Return both Interview Twists and current student progress for a problem."""
-    if slug != "minimum-size-subarray-sum" or get_problem(slug) is None:
+    if get_problem(slug) is None:
         raise HTTPException(status_code=404, detail="Interview twists not found for this problem.")
 
     twist1_passed = False
@@ -96,28 +96,84 @@ def get_twist_spec(slug: str, db: Session = Depends(get_db)) -> TwistSpecRespons
     except SQLAlchemyError:
         pass
 
+    specs = {
+        "minimum-size-subarray-sum": (
+            "Twist 1 (Same Algorithm, New Story — Untagged): Server Traffic Burst Window",
+            "A cloud server logs positive bandwidth spikes (in MB/s) every minute in an array spikes[]. Find the minimum number of consecutive minutes needed so that total traffic is at least threshold. Which algorithmic pattern solves this in O(n) time without any tag?",
+            ["Sliding Window (Two Pointers)", "Binary Search on Answer", "Dynamic Programming (0/1 Knapsack)", "Breadth-First Search (BFS)"],
+            "Twist 2 (Condition Changes — Break My Code): Negative Values Allowed",
+            "Now the array can include negative numbers (e.g., refunds/packet drops). First predict whether your old Sliding Window algorithm will still work, give your reason, and then run a counterexample to verify!",
+            4,
+            [-2, 5],
+        ),
+        "two-sum": (
+            "Twist 1 (Same Algorithm, New Story — Untagged): Microservice Latency Pair",
+            "Given response times of n microservices and a total SLA budget, find two distinct services whose combined latency equals budget in O(n) time. Which pattern solves this?",
+            ["Hash Map (Complement Lookup)", "Sliding Window (Two Pointers)", "Dijkstra Shortest Path", "Topological Sort"],
+            "Twist 2 (Condition Changes — Break My Code): Reusing Same Element Check",
+            "If you build a value->index map first and forget to check `i != map[target - nums[i]]`, what happens on nums=[3, 2, 4], target=6?",
+            6,
+            [3, 2, 4],
+        ),
+        "best-time-to-buy-and-sell-stock": (
+            "Twist 1 (Same Algorithm, New Story — Untagged): Hiking Trail Elevation Gain",
+            "Given elevations along a one-way mountain trail, find the maximum uphill climb from an earlier checkpoint to a later checkpoint. Which O(n) pattern solves this?",
+            ["Running Minimum + Max Difference (Greedy)", "Depth-First Search (DFS)", "Heap / Priority Queue", "Trie Prefix Tree"],
+            "Twist 2 (Condition Changes — Break My Code): Multiple Transactions Allowed",
+            "Now you can buy and sell multiple times (Stock II) instead of once. Will your single-pass minPrice/maxProfit algorithm still give the maximum profit?",
+            0,
+            [1, 5, 3, 6],
+        ),
+        "valid-parentheses": (
+            "Twist 1 (Same Algorithm, New Story — Untagged): HTML/XML Tag Nesting Validator",
+            "A compiler parses nested opening and closing tags like <div><span></span></div>. Every inner tag must close before its outer tag. Which data structure handles this in O(n)?",
+            ["Stack (LIFO)", "Queue (FIFO)", "Union-Find (DSU)", "Binary Search"],
+            "Twist 2 (Condition Changes — Break My Code): Wildcard '*' Allowed",
+            "If '*' can represent '(', ')', or empty string, does a simple single integer balance counter still work?",
+            0,
+            [1, -1],
+        ),
+        "binary-search": (
+            "Twist 1 (Same Algorithm, New Story — Untagged): First Bad Commit Finder",
+            "A CI pipeline has commits [1..n] where every commit after the first broken commit fails tests. Find the first broken commit in O(log n) calls.",
+            ["Binary Search", "Breadth-First Search (BFS)", "Sliding Window", "Stack"],
+            "Twist 2 (Condition Changes — Break My Code): Rotated Sorted Array",
+            "If the sorted array is rotated at an unknown pivot like [4, 5, 6, 1, 2], does standard `nums[mid] < target -> left = mid + 1` still work?",
+            5,
+            [4, 5, 6, 1, 2],
+        ),
+        "number-of-islands": (
+            "Twist 1 (Same Algorithm, New Story — Untagged): Connected Server Cluster Regions",
+            "Given a 2D rack grid of active ('1') and offline ('0') nodes connected orthogonally, count independent active clusters.",
+            ["DFS / BFS Flood Fill (Connected Components)", "Binary Search", "Two Pointers", "Trie"],
+            "Twist 2 (Condition Changes — Break My Code): Dynamic Land Additions",
+            "If water cells turn into land one-by-one in a live stream (Number of Islands II), re-running full DFS on every update takes O(Q * m * n). What structure adapts incrementally?",
+            0,
+            [1, 1],
+        ),
+        "climbing-stairs": (
+            "Twist 1 (Same Algorithm, New Story — Untagged): 1-Byte / 2-Byte Packet Framing",
+            "A network encoder can pack messages in 1-byte or 2-byte chunks. How many distinct encodings form a total length of n bytes?",
+            ["1D Dynamic Programming (Fibonacci Recurrence)", "Dijkstra Shortest Path", "Topological Sort", "Monotonic Stack"],
+            "Twist 2 (Condition Changes — Break My Code): Broken Steps / Forbidden States",
+            "If certain steps are broken (cannot land on them) and each step has a different toll cost, does closed-form Fibonacci still give the minimum cost?",
+            3,
+            [10, 15, 20],
+        ),
+    }
+    if slug not in specs:
+        raise HTTPException(status_code=404, detail="Interview twists not found for this problem.")
+
+    t1_title, t1_story, t1_opts, t2_title, t2_cond, t2_target, t2_nums = specs[slug]
     return TwistSpecResponse(
         problem_slug=slug,
-        twist1_title="Twist 1 (Same Algorithm, New Story — Untagged): Server Traffic Burst Window",
-        twist1_story=(
-            "A cloud server logs positive bandwidth spikes (in MB/s) every minute in an array spikes[]. "
-            "Find the minimum number of consecutive minutes needed so that total traffic is at least threshold. "
-            "Which algorithmic pattern solves this in O(n) time without any tag?"
-        ),
-        twist1_options=[
-            "Sliding Window (Two Pointers)",
-            "Binary Search on Answer",
-            "Dynamic Programming (0/1 Knapsack)",
-            "Breadth-First Search (BFS)",
-        ],
-        twist2_title="Twist 2 (Condition Changes — Break My Code): Negative Values Allowed",
-        twist2_condition=(
-            "Now the array can include negative numbers (e.g., refunds/packet drops). "
-            "First predict whether your old Sliding Window algorithm will still work, give your reason, "
-            "and then run a counterexample to verify!"
-        ),
-        twist2_default_counterexample_target=4,
-        twist2_default_counterexample_nums=[-2, 5],
+        twist1_title=t1_title,
+        twist1_story=t1_story,
+        twist1_options=t1_opts,
+        twist2_title=t2_title,
+        twist2_condition=t2_cond,
+        twist2_default_counterexample_target=t2_target,
+        twist2_default_counterexample_nums=t2_nums,
         twist1_passed=twist1_passed,
         twist2_prediction=twist2_prediction,
         twist2_reason=twist2_reason,
@@ -132,10 +188,19 @@ def check_twist1_pattern(
     db: Session = Depends(get_db),
 ) -> Twist1CheckResponse:
     """Verify untagged pattern recognition for Twist 1."""
-    if slug != "minimum-size-subarray-sum":
+    expected_patterns = {
+        "minimum-size-subarray-sum": "Sliding Window (Two Pointers)",
+        "two-sum": "Hash Map (Complement Lookup)",
+        "best-time-to-buy-and-sell-stock": "Running Minimum + Max Difference (Greedy)",
+        "valid-parentheses": "Stack (LIFO)",
+        "binary-search": "Binary Search",
+        "number-of-islands": "DFS / BFS Flood Fill (Connected Components)",
+        "climbing-stairs": "1D Dynamic Programming (Fibonacci Recurrence)",
+    }
+    if slug not in expected_patterns:
         raise HTTPException(status_code=404, detail="Problem twists not found.")
 
-    passed = payload.selected_pattern == "Sliding Window (Two Pointers)"
+    passed = payload.selected_pattern == expected_patterns[slug]
     try:
         attempt = _get_or_create_attempt(db, slug)
         attempt.twist1_pattern_guess = payload.selected_pattern
@@ -161,19 +226,43 @@ def check_twist1_pattern(
     return Twist1CheckResponse(passed=False, feedback=msg)
 
 
+def _true_unlimited_stock_profit(prices: list[int]) -> int:
+    return sum(max(0, prices[i] - prices[i - 1]) for i in range(1, len(prices)))
+
+
+REFERENCE_OLD_STOCK_PY = """\
+class Solution:
+    def maxProfit(self, prices: list[int]) -> int:
+        min_p = prices[0]
+        best = 0
+        for p in prices:
+            min_p = min(min_p, p)
+            best = max(best, p - min_p)
+        return best
+"""
+
+
 @router.post("/twists/{slug}/break-my-code", response_model=Twist2BreakResponse)
 def run_break_my_code(
     slug: str,
     payload: Twist2BreakRequest,
     db: Session = Depends(get_db),
 ) -> Twist2BreakResponse:
-    """Run counterexample on Judge0 against old positive-only Sliding Window vs true answer."""
-    if slug != "minimum-size-subarray-sum":
-        raise HTTPException(status_code=404, detail="Problem twists not found.")
+    """Run counterexample on Judge0 against old algorithm vs true changed-condition answer."""
+    if slug not in ("minimum-size-subarray-sum", "best-time-to-buy-and-sell-stock"):
+        raise HTTPException(
+            status_code=400,
+            detail="Live Break My Code runner is enabled for Minimum Size Subarray Sum and Buy & Sell Stock.",
+        )
 
     stdin = f"{payload.target}\n{len(payload.nums)}\n{' '.join(str(x) for x in payload.nums)}\n"
     lang_to_run = payload.language if payload.source_code else "python"
-    code_to_wrap = payload.source_code or REFERENCE_OLD_SLIDING_WINDOW_PY
+    default_ref = (
+        REFERENCE_OLD_STOCK_PY
+        if slug == "best-time-to-buy-and-sell-stock"
+        else REFERENCE_OLD_SLIDING_WINDOW_PY
+    )
+    code_to_wrap = payload.source_code or default_ref
     wrapped = wrap_user_code(slug, lang_to_run, code_to_wrap)
 
     try:
@@ -197,7 +286,11 @@ def run_break_my_code(
             detail=f"Unexpected output from runner: '{runner_res.stdout.strip()}'",
         ) from exc
 
-    true_optimal = _true_min_subarray_len_with_negatives(payload.target, payload.nums)
+    true_optimal = (
+        _true_unlimited_stock_profit(payload.nums)
+        if slug == "best-time-to-buy-and-sell-stock"
+        else _true_min_subarray_len_with_negatives(payload.target, payload.nums)
+    )
     broken = old_output != true_optimal
     adapted = broken and payload.prediction == "no"
 

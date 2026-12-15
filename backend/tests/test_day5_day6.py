@@ -40,8 +40,12 @@ class Day5AndDay6Tests(unittest.TestCase):
             match_problem_slug("Minimum Size Subarray Sum", ""),
             "minimum-size-subarray-sum",
         )
+        self.assertEqual(
+            match_problem_slug("Two Sum", "https://leetcode.com/problems/two-sum/"),
+            "two-sum",
+        )
         self.assertIsNone(
-            match_problem_slug("Two Sum", "https://leetcode.com/problems/two-sum/")
+            match_problem_slug("Custom Segment Tree Query", "https://example.com/custom-segment-tree")
         )
 
     def test_4_language_draft_save_and_restore(self) -> None:

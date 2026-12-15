@@ -40,6 +40,9 @@ def _serialize_sheet(sheet: Sheet) -> SheetDetailResponse:
     )
 
 
+DEMO_SHEET_PATH = Path(__file__).resolve().parents[3] / "sample_sheets" / "placement_sheet_sample.csv"
+
+
 def _raise_db_unavailable(exc: SQLAlchemyError) -> None:
     raise HTTPException(
         status_code=503,
@@ -138,6 +141,62 @@ async def import_sheet(
         question_col=question_col,
         topic_col=topic_col or None,
         link_col=link_col or None,
+        rows=row_models,
+    )
+
+    try:
+        db.add(sheet)
+        db.commit()
+        db.refresh(sheet)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        _raise_db_unavailable(exc)
+
+    return _serialize_sheet(sheet)
+
+
+@router.post("/demo-import", response_model=SheetDetailResponse, status_code=201)
+def import_demo_sheet(db: Session = Depends(get_db)) -> SheetDetailResponse:
+    """Import the bundled placement_sheet_sample.csv in one click for live demos."""
+    if not DEMO_SHEET_PATH.is_file():
+        raise HTTPException(status_code=404, detail="Demo sample sheet not found on server.")
+
+    content = DEMO_SHEET_PATH.read_bytes()
+    try:
+        parsed = parse_sheet_bytes(DEMO_SHEET_PATH.name, content)
+    except SheetParseError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    q_idx = _resolve_col_index(parsed.headers, "Question", "Question")
+    assert q_idx is not None
+    t_idx = _resolve_col_index(parsed.headers, "Topic", "Topic")
+    l_idx = _resolve_col_index(parsed.headers, "Problem Link", "Problem Link")
+
+    row_models: list[SheetRow] = []
+    for raw_row in parsed.rows:
+        question_text = raw_row[q_idx].strip()
+        if not question_text:
+            continue
+        topic_text = raw_row[t_idx].strip() if t_idx is not None else ""
+        link_text = raw_row[l_idx].strip() if l_idx is not None else ""
+        row_models.append(
+            SheetRow(
+                row_order=len(row_models),
+                question=question_text[:500],
+                topic=(topic_text or "General")[:255],
+                link=link_text[:1000],
+                status="todo",
+                notes="",
+            )
+        )
+
+    sheet = Sheet(
+        title="Placement Prep Demo Sheet",
+        filename=parsed.filename,
+        file_type=parsed.file_type,
+        question_col="Question",
+        topic_col="Topic",
+        link_col="Problem Link",
         rows=row_models,
     )
 

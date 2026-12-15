@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { HowItWorksModal } from "./components/HowItWorksModal";
 import { ProblemWorkspace } from "./components/ProblemWorkspace";
 import { SheetTracker } from "./components/SheetTracker";
 import { SheetUploadPreview } from "./components/SheetUploadPreview";
@@ -16,29 +17,25 @@ const ACTIVE_SHEET_STORAGE_KEY = "nextcode_active_sheet_id";
 
 export default function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthError, setHealthError] = useState<string | null>(null);
   const [healthLoading, setHealthLoading] = useState<boolean>(true);
 
   const [sheets, setSheets] = useState<SheetSummary[]>([]);
   const [activeSheet, setActiveSheet] = useState<SheetDetail | null>(null);
   const [activeProblemSlug, setActiveProblemSlug] = useState<string | null>(null);
+  const [activeProblemTab, setActiveProblemTab] = useState<"description" | "submissions" | "twist">("description");
   const [role, setRole] = useState<"student" | "teacher">("student");
   const [showUploader, setShowUploader] = useState<boolean>(false);
+  const [showGuide, setShowGuide] = useState<boolean>(false);
   const [loadingSheets, setLoadingSheets] = useState<boolean>(true);
 
   const fetchHealth = async () => {
     setHealthLoading(true);
-    setHealthError(null);
     try {
       const res = await fetch("/api/health");
       const data = (await res.json()) as HealthResponse;
       setHealth(data);
-      if (!res.ok) {
-        setHealthError(data.detail ?? `HTTP ${res.status}`);
-      }
-    } catch (err) {
+    } catch {
       setHealth(null);
-      setHealthError(err instanceof Error ? err.message : "Backend unreachable");
     } finally {
       setHealthLoading(false);
     }
@@ -47,15 +44,13 @@ export default function App() {
   const loadSheetDetail = async (sheetId: number) => {
     try {
       const res = await fetch(`/api/sheets/${sheetId}`);
-      if (!res.ok) {
-        return;
-      }
+      if (!res.ok) return;
       const detail = (await res.json()) as SheetDetail;
       setActiveSheet(detail);
       setShowUploader(false);
       localStorage.setItem(ACTIVE_SHEET_STORAGE_KEY, String(detail.id));
     } catch {
-      // Handled gracefully if backend/DB is offline.
+      // Handled gracefully.
     }
   };
 
@@ -65,6 +60,7 @@ export default function App() {
       const res = await fetch("/api/sheets");
       if (!res.ok) {
         setSheets([]);
+        setShowUploader(true);
         return;
       }
       const list = (await res.json()) as SheetSummary[];
@@ -119,127 +115,109 @@ export default function App() {
     });
   };
 
-  const badgeClass = healthLoading
-    ? "health-badge"
-    : health?.database === "connected"
-      ? "health-badge health-ok"
-      : health
-        ? "health-badge health-warn"
-        : "health-badge health-err";
+  const dbConnected = health?.database === "connected";
 
   return (
-    <main className="page">
-      <header className="topbar">
-        <div>
-          <h1>NextCode</h1>
-          <p className="subtitle">Sheet-First Multilingual DSA Placement Prep</p>
-        </div>
-
-        <div className="button-row" style={{ alignItems: "center" }}>
-          <div className="lang-toggle" role="group" aria-label="Role switcher">
-            <button
-              type="button"
-              className={role === "student" ? "btn-small btn-small-active" : "btn-small"}
-              onClick={() => setRole("student")}
-            >
-              Student View
-            </button>
-            <button
-              type="button"
-              className={role === "teacher" ? "btn-small btn-small-active" : "btn-small"}
-              onClick={() => setRole("teacher")}
-            >
-              Teacher View
-            </button>
+    <div className="app-shell">
+      <nav className="navbar">
+        <div className="navbar-inner">
+          <div
+            className="brand"
+            onClick={() => {
+              setRole("student");
+              setActiveProblemSlug(null);
+            }}
+          >
+            <div className="brand-mark">NC</div>
+            <div>
+              <h1 className="brand-title">NextCode</h1>
+              <p className="brand-sub">DSA Practice Workspace</p>
+            </div>
           </div>
 
-          <div className={badgeClass} title={healthError ?? undefined}>
-          <span>
-            {healthLoading
-              ? "Checking API..."
-              : health?.database === "connected"
-                ? "API + PostgreSQL Connected"
-                : health
-                  ? "API Ready (DB Disconnected)"
-                  : "Backend Unreachable"}
-          </span>
-          <button type="button" className="link-btn" onClick={() => void fetchHealth()}>
-            Refresh
-          </button>
-        </div>
-        </div>
-      </header>
-
-      {role === "teacher" ? (
-        <TeacherDashboard />
-      ) : (
-        <>
-          <div className="sheet-nav">
-        <div className="sheet-nav-left">
-          {sheets.length > 0 && (
-            <label className="filter-label">
-              <span>Saved Sheet:</span>
-              <select
-                value={activeSheet?.id ?? ""}
-                onChange={(e) => {
-                  const id = Number(e.target.value);
-                  if (id) {
-                    void loadSheetDetail(id);
-                  }
-                }}
+          <div className="nav-actions">
+            <div className="segmented" role="group" aria-label="Mode switcher">
+              <button
+                type="button"
+                className={role === "student" ? "seg-btn seg-btn-active" : "seg-btn"}
+                onClick={() => setRole("student")}
               >
-                {sheets.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title} ({s.solved_count}/{s.total_rows})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
+                Practice
+              </button>
+              <button
+                type="button"
+                className={role === "teacher" ? "seg-btn seg-btn-active" : "seg-btn"}
+                onClick={() => setRole("teacher")}
+              >
+                Teacher
+              </button>
+            </div>
 
-        <div className="button-row">
-          {activeSheet && showUploader && (
             <button
               type="button"
-              className="btn-secondary"
-              onClick={() => setShowUploader(false)}
+              className="btn btn-soft btn-sm"
+              onClick={() => setShowGuide(true)}
             >
-              Back to Tracker
+              How It Works
             </button>
-          )}
-          <button
-            type="button"
-            className={showUploader ? "btn-secondary" : "btn-primary"}
-            onClick={() => setShowUploader(true)}
-          >
-            + Upload New Sheet
-          </button>
+
+            <button
+              type="button"
+              className="status-pill"
+              onClick={() => void fetchHealth()}
+              title="Click to refresh database status"
+            >
+              <span
+                className={
+                  healthLoading
+                    ? "dot"
+                    : dbConnected
+                      ? "dot dot-green"
+                      : health
+                        ? "dot dot-amber"
+                        : "dot dot-red"
+                }
+              />
+              {healthLoading ? "Checking" : dbConnected ? "DB Ready" : health ? "DB Offline" : "Offline"}
+            </button>
+          </div>
         </div>
-      </div>
+      </nav>
 
-      {loadingSheets && <p className="muted">Loading saved practice sheets...</p>}
+      <main className="page-container">
+        {role === "teacher" ? (
+          <TeacherDashboard />
+        ) : loadingSheets ? (
+          <div className="apple-card centered-card">
+            <p className="card-subtitle">Loading your workspace...</p>
+          </div>
+        ) : activeProblemSlug ? (
+          <ProblemWorkspace
+            slug={activeProblemSlug}
+            initialTab={activeProblemTab}
+            onBack={() => setActiveProblemSlug(null)}
+          />
+        ) : showUploader || !activeSheet ? (
+          <SheetUploadPreview
+            onImported={handleSheetImported}
+            onCancel={activeSheet ? () => setShowUploader(false) : undefined}
+          />
+        ) : (
+          <SheetTracker
+            sheet={activeSheet}
+            sheets={sheets}
+            onSelectSheet={(id) => void loadSheetDetail(id)}
+            onNewSheet={() => setShowUploader(true)}
+            onRowUpdated={handleRowUpdated}
+            onOpenProblem={(slug, tab = "description") => {
+              setActiveProblemTab(tab);
+              setActiveProblemSlug(slug);
+            }}
+          />
+        )}
+      </main>
 
-      {!loadingSheets && activeProblemSlug && (
-        <ProblemWorkspace
-          slug={activeProblemSlug}
-          onBack={() => setActiveProblemSlug(null)}
-        />
-      )}
-
-      {!loadingSheets && !activeProblemSlug && (showUploader || !activeSheet) && (
-        <SheetUploadPreview onImported={handleSheetImported} />
-      )}
-
-      {!loadingSheets && !activeProblemSlug && !showUploader && activeSheet && (
-        <SheetTracker
-          sheet={activeSheet}
-          onRowUpdated={handleRowUpdated}
-          onOpenProblem={(slug) => setActiveProblemSlug(slug)}
-        />
-      )}
-        </>
-      )}
-    </main>
+      {showGuide && <HowItWorksModal onClose={() => setShowGuide(false)} />}
+    </div>
   );
 }

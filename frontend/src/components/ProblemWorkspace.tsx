@@ -15,13 +15,14 @@ import type {
 
 interface ProblemWorkspaceProps {
   slug: string;
+  initialTab?: "description" | "submissions" | "twist";
   onBack: () => void;
 }
 
 const LANGUAGE_LABELS: Record<SupportedLanguage, string> = {
+  python: "Python",
   cpp: "C++",
   java: "Java",
-  python: "Python",
   javascript: "JavaScript",
 };
 
@@ -32,21 +33,27 @@ const MONACO_LANGUAGE_MAP: Record<SupportedLanguage, string> = {
   javascript: "javascript",
 };
 
-export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
+export function ProblemWorkspace({
+  slug,
+  initialTab = "description",
+  onBack,
+}: ProblemWorkspaceProps) {
   const [problem, setProblem] = useState<ProblemDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [language, setLanguage] = useState<SupportedLanguage>("python");
   const [uiLang, setUiLang] = useState<UiLanguage>("en");
-  const [activeTab, setActiveTab] = useState<"code" | "twist">("code");
+  const [leftTab, setLeftTab] = useState<"description" | "submissions" | "twist">(initialTab);
+  const [consoleTab, setConsoleTab] = useState<"input" | "result" | "dryrun" | "review">("input");
+
   const [drafts, setDrafts] = useState<Record<SupportedLanguage, string>>({
     cpp: "",
     java: "",
     python: "",
     javascript: "",
   });
-  const [draftStatus, setDraftStatus] = useState<string>("Ready");
+  const [draftStatus, setDraftStatus] = useState<string>("Saved");
 
   const [runnerStatus, setRunnerStatus] = useState<LanguagesStatusResponse | null>(null);
   const [stdin, setStdin] = useState<string>("");
@@ -57,7 +64,6 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
   const [submissions, setSubmissions] = useState<SubmissionResult[]>([]);
   const [execError, setExecError] = useState<string | null>(null);
 
-  // Day 9: Dry Run & Monaco Line-Select Doubt
   const [dryRunSteps, setDryRunSteps] = useState<DryRunStep[]>([]);
   const [dryRunIdx, setDryRunIdx] = useState<number>(0);
   const [selection, setSelection] = useState<{
@@ -68,11 +74,13 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
   const [doubtQuestion, setDoubtQuestion] = useState<string>("");
   const [doubtResult, setDoubtResult] = useState<LineDoubtResult | null>(null);
   const [askingDoubt, setAskingDoubt] = useState<boolean>(false);
-
-  // Day 10: Accepted Approach Review
   const [approachReview, setApproachReview] = useState<ApproachReviewResult | null>(null);
 
   const saveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setLeftTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     let active = true;
@@ -88,9 +96,7 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
 
         if (!probRes.ok) {
           const err = (await probRes.json()) as { detail?: string };
-          if (active) {
-            setLoadError(err.detail ?? `Failed to load problem (HTTP ${probRes.status})`);
-          }
+          if (active) setLoadError(err.detail ?? `Failed to load problem (HTTP ${probRes.status})`);
           return;
         }
 
@@ -102,31 +108,22 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
         }
 
         if (langRes.ok && active) {
-          const langData = (await langRes.json()) as LanguagesStatusResponse;
-          setRunnerStatus(langData);
+          setRunnerStatus((await langRes.json()) as LanguagesStatusResponse);
         }
-
         if (subRes.ok && active) {
-          const subData = (await subRes.json()) as SubmissionResult[];
-          setSubmissions(subData);
+          setSubmissions((await subRes.json()) as SubmissionResult[]);
         }
       } catch (err) {
-        if (active) {
-          setLoadError(err instanceof Error ? err.message : "Failed to load workspace.");
-        }
+        if (active) setLoadError(err instanceof Error ? err.message : "Failed to load workspace.");
       } finally {
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
       }
     };
 
     void loadWorkspace();
     return () => {
       active = false;
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-      }
+      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
     };
   }, [slug]);
 
@@ -143,7 +140,7 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
         setDryRunIdx(0);
       }
     } catch {
-      // Optional diagnostic panel; ignore network errors silently.
+      // Optional.
     }
   };
 
@@ -156,18 +153,13 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
       const res = await fetch(`/api/problems/${slug}/review`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          language: targetLang,
-          source_code: code,
-          ui_lang: targetUiLang,
-        }),
+        body: JSON.stringify({ language: targetLang, source_code: code, ui_lang: targetUiLang }),
       });
       if (res.ok) {
-        const data = (await res.json()) as ApproachReviewResult;
-        setApproachReview(data);
+        setApproachReview((await res.json()) as ApproachReviewResult);
       }
     } catch {
-      // Optional review panel.
+      // Optional.
     }
   };
 
@@ -211,8 +203,7 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
         }),
       });
       if (res.ok) {
-        const data = (await res.json()) as LineDoubtResult;
-        setDoubtResult(data);
+        setDoubtResult((await res.json()) as LineDoubtResult);
       }
     } finally {
       setAskingDoubt(false);
@@ -220,31 +211,25 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
   };
 
   const persistDraft = async (lang: SupportedLanguage, code: string) => {
-    setDraftStatus("Saving draft...");
+    setDraftStatus("Saving...");
     try {
       const res = await fetch(`/api/problems/${slug}/drafts/${lang}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code }),
       });
-      if (res.ok) {
-        setDraftStatus("Draft saved ✓");
-      } else {
-        setDraftStatus("Draft save failed (DB offline)");
-      }
+      setDraftStatus(res.ok ? "Draft saved" : "Local only (DB offline)");
     } catch {
-      setDraftStatus("Draft save failed");
+      setDraftStatus("Save failed");
     }
   };
 
   const handleCodeChange = (value: string | undefined) => {
     const nextCode = value ?? "";
     setDrafts((prev) => ({ ...prev, [language]: nextCode }));
-    setDraftStatus("Unsaved...");
+    setDraftStatus("Typing...");
 
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-    }
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
     const targetLang = language;
     saveTimerRef.current = window.setTimeout(() => {
       void persistDraft(targetLang, nextCode);
@@ -263,8 +248,7 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
     setExecError(null);
     setRunResult(null);
     setSubmitResult(null);
-    setDryRunSteps([]);
-    setApproachReview(null);
+    setConsoleTab("result");
     try {
       const res = await fetch("/api/execute/run", {
         method: "POST",
@@ -278,12 +262,12 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
       });
       const payload = (await res.json()) as ExecutionRunResult & { detail?: string };
       if (!res.ok) {
-        setExecError(payload.detail ?? `Execution failed (HTTP ${res.status})`);
+        setExecError(payload.detail ?? `Run failed (HTTP ${res.status})`);
         return;
       }
       setRunResult(payload);
     } catch (err) {
-      setExecError(err instanceof Error ? err.message : "Network error while calling /execute/run.");
+      setExecError(err instanceof Error ? err.message : "Network error.");
     } finally {
       setRunning(false);
     }
@@ -296,20 +280,17 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
     setSubmitResult(null);
     setDryRunSteps([]);
     setApproachReview(null);
+    setConsoleTab("result");
     try {
       const code = drafts[language];
       const res = await fetch("/api/execute/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          problem_slug: slug,
-          language,
-          source_code: code,
-        }),
+        body: JSON.stringify({ problem_slug: slug, language, source_code: code }),
       });
       const payload = (await res.json()) as SubmissionResult & { detail?: string };
       if (!res.ok) {
-        setExecError(payload.detail ?? `Submission failed (HTTP ${res.status})`);
+        setExecError(payload.detail ?? `Submit failed (HTTP ${res.status})`);
         return;
       }
       setSubmitResult(payload);
@@ -321,7 +302,7 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
         void fetchApproachReview(language, code, uiLang);
       }
     } catch (err) {
-      setExecError(err instanceof Error ? err.message : "Network error while calling /execute/submit.");
+      setExecError(err instanceof Error ? err.message : "Network error.");
     } finally {
       setSubmitting(false);
     }
@@ -329,74 +310,53 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
 
   if (loading) {
     return (
-      <section className="card">
-        <p className="muted">Loading problem workspace...</p>
-      </section>
+      <div className="apple-card centered-card">
+        <p className="card-subtitle">Opening workspace...</p>
+      </div>
     );
   }
 
   if (loadError || !problem) {
     return (
-      <section className="card">
-        <div className="alert-error">{loadError ?? "Problem not found."}</div>
-        <button type="button" className="btn-secondary" style={{ marginTop: 12 }} onClick={onBack}>
+      <div className="apple-card centered-card">
+        <div className="alert alert-err">{loadError ?? "Problem not found."}</div>
+        <button type="button" className="btn btn-soft btn-sm" style={{ marginTop: 12 }} onClick={onBack}>
           ← Back to Sheet
         </button>
-      </section>
+      </div>
     );
   }
 
   const currentLangInfo = runnerStatus?.languages.find((l) => l.language === language);
   const busy = running || submitting;
   const activeStep = dryRunSteps[dryRunIdx];
+  const diffBadgeClass = problem.difficulty === "Easy" ? "badge badge-green" : "badge badge-amber";
 
   return (
-    <section className="card">
-      <div className="workspace-topbar">
-        <div className="button-row" style={{ alignItems: "center" }}>
-          <button type="button" className="btn-secondary" onClick={onBack}>
-            ← Back to Sheet
+    <section className="ide-shell">
+      <div className="ide-header">
+        <div className="btn-row">
+          <button type="button" className="btn btn-soft btn-sm" onClick={onBack}>
+            ← Sheet
           </button>
-          <div>
-            <h2 style={{ margin: 0 }}>{problem.title}</h2>
-            <p className="muted">
-              {problem.topic} • {problem.difficulty}
-            </p>
-          </div>
+          <strong style={{ fontSize: "1.02rem" }}>{problem.title}</strong>
+          <span className={diffBadgeClass}>{problem.difficulty}</span>
+          <span className="badge">{problem.topic}</span>
         </div>
 
-        <div className="workspace-controls">
-          <div className="lang-toggle" role="group" aria-label="Explanation language">
-            <button
-              type="button"
-              className={uiLang === "en" ? "btn-small btn-small-active" : "btn-small"}
-              onClick={() => handleUiLangChange("en")}
-            >
-              English
-            </button>
-            <button
-              type="button"
-              className={uiLang === "hinglish" ? "btn-small btn-small-active" : "btn-small"}
-              onClick={() => handleUiLangChange("hinglish")}
-            >
-              Hinglish
-            </button>
-          </div>
-
-          <span
-            className={runnerStatus?.runner_reachable ? "pill pill-ok" : "pill pill-warn"}
-            title={runnerStatus?.detail ?? undefined}
-          >
+        <div className="btn-row">
+          <span className="status-pill" title={runnerStatus?.detail ?? undefined}>
+            <span className={runnerStatus?.runner_reachable ? "dot dot-green" : "dot dot-amber"} />
             {runnerStatus?.runner_reachable
-              ? `Judge0 Ready${currentLangInfo?.judge0_id ? ` (ID ${currentLangInfo.judge0_id})` : ""}`
-              : "Judge0 Runner Offline"}
+              ? `Runner Ready${currentLangInfo?.judge0_id ? ` · #${currentLangInfo.judge0_id}` : ""}`
+              : "Sandbox Offline"}
           </span>
 
           <select
-            className="compact-select"
+            className="select-compact"
             value={language}
             onChange={(e) => setLanguage(e.target.value as SupportedLanguage)}
-            aria-label="Select programming language"
+            aria-label="Programming language"
           >
             {(Object.keys(LANGUAGE_LABELS) as SupportedLanguage[]).map((langKey) => (
               <option key={langKey} value={langKey}>
@@ -404,110 +364,121 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
               </option>
             ))}
           </select>
+
+          <button type="button" className="btn btn-soft btn-sm" onClick={handleResetStarter} disabled={busy}>
+            Reset
+          </button>
+          <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void handleRun()}>
+            {running ? "Running..." : "Run"}
+          </button>
+          <button type="button" className="btn btn-blue btn-sm" disabled={busy} onClick={() => void handleSubmit()}>
+            {submitting ? "Grading..." : "Submit"}
+          </button>
         </div>
       </div>
 
-      <div className="workspace-tabs">
-        <button
-          type="button"
-          className={activeTab === "code" ? "btn-primary" : "btn-secondary"}
-          onClick={() => setActiveTab("code")}
-        >
-          Problem &amp; Code
-        </button>
-        <button
-          type="button"
-          className={activeTab === "twist" ? "btn-primary" : "btn-secondary"}
-          onClick={() => setActiveTab("twist")}
-        >
-          Interview Twist &amp; Revision
-        </button>
-      </div>
-
-      {activeTab === "twist" ? (
-        <div style={{ marginTop: 16 }}>
-          <InterviewTwistPanel slug={slug} language={language} uiLang={uiLang} />
-        </div>
-      ) : (
-      <div className="workspace-grid">
-        <div className="problem-pane">
-          <p className="statement">{problem.statement}</p>
-
-          <h3>Examples</h3>
-          {problem.examples.map((ex, idx) => (
-            <div key={idx} className="example-box">
-              <div><strong>Input:</strong> <code>{ex.input}</code></div>
-              <div><strong>Output:</strong> <code>{ex.output}</code></div>
-              <div className="muted">{ex.explanation}</div>
-            </div>
-          ))}
-
-          <h3>Constraints</h3>
-          <ul className="constraints-list">
-            {problem.constraints.map((c) => (
-              <li key={c}><code>{c}</code></li>
-            ))}
-          </ul>
-
-          <div className="stdin-box">
-            <label className="field">
-              <span>Run Input (stdin: target / n / nums)</span>
-              <textarea
-                rows={4}
-                value={stdin}
-                onChange={(e) => setStdin(e.target.value)}
-              />
-            </label>
+      <div className="ide-split">
+        <div className="ide-left">
+          <div className="segmented" style={{ alignSelf: "flex-start" }}>
+            <button
+              type="button"
+              className={leftTab === "description" ? "seg-btn seg-btn-active" : "seg-btn"}
+              onClick={() => setLeftTab("description")}
+            >
+              Description
+            </button>
+            <button
+              type="button"
+              className={leftTab === "submissions" ? "seg-btn seg-btn-active" : "seg-btn"}
+              onClick={() => setLeftTab("submissions")}
+            >
+              Submissions ({submissions.length})
+            </button>
+            <button
+              type="button"
+              className={leftTab === "twist" ? "seg-btn seg-btn-active" : "seg-btn"}
+              onClick={() => setLeftTab("twist")}
+            >
+              Interview Twist
+            </button>
           </div>
 
-          {submissions.length > 0 && (
-            <div className="history-box">
-              <h3>Recent Submissions</h3>
-              <ul className="history-list">
-                {submissions.slice(0, 5).map((item, idx) => (
-                  <li key={item.id ?? `local-${idx}`} className="history-item">
-                    <span className={item.verdict === "Accepted" ? "verdict-ac" : "verdict-fail"}>
-                      {item.verdict}
-                    </span>
-                    <span className="muted">
-                      {LANGUAGE_LABELS[item.language]} • {item.passed_count}/{item.total_count}
-                    </span>
-                  </li>
+          {leftTab === "description" && (
+            <>
+              <p style={{ margin: 0, lineHeight: 1.6, fontSize: "0.92rem" }}>{problem.statement}</p>
+
+              <strong style={{ fontSize: "0.86rem", marginTop: 4 }}>Examples</strong>
+              {problem.examples.map((ex, idx) => (
+                <div key={idx} className="example-card">
+                  <div><strong>Input:</strong> <code>{ex.input}</code></div>
+                  <div><strong>Output:</strong> <code>{ex.output}</code></div>
+                  <div className="brand-sub">{ex.explanation}</div>
+                </div>
+              ))}
+
+              <strong style={{ fontSize: "0.86rem", marginTop: 4 }}>Constraints</strong>
+              <div className="btn-row">
+                {problem.constraints.map((c) => (
+                  <span key={c} className="badge"><code>{c}</code></span>
                 ))}
-              </ul>
-            </div>
+              </div>
+            </>
+          )}
+
+          {leftTab === "submissions" && (
+            submissions.length === 0 ? (
+              <p className="card-subtitle">No submissions yet. Write your code and click Submit.</p>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {submissions.map((item, idx) => (
+                  <div key={item.id ?? `sub-${idx}`} className="example-card">
+                    <div className="tracker-top">
+                      <strong style={{ color: item.verdict === "Accepted" ? "var(--green)" : "var(--red)" }}>
+                        {item.verdict}
+                      </strong>
+                      <span className="badge">
+                        {LANGUAGE_LABELS[item.language]} • {item.passed_count}/{item.total_count}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          )}
+
+          {leftTab === "twist" && (
+            <InterviewTwistPanel slug={slug} language={language} uiLang={uiLang} />
           )}
         </div>
 
-        <div className="editor-pane">
-          <div className="editor-toolbar">
-            <span className="muted">{draftStatus}</span>
-            <div className="button-row">
-              <button type="button" className="btn-secondary" onClick={handleResetStarter} disabled={busy}>
-                Reset Starter
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={busy}
-                onClick={() => void handleRun()}
-              >
-                {running ? "Running..." : "Run Code"}
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={busy}
-                onClick={() => void handleSubmit()}
-              >
-                {submitting ? "Grading..." : "Submit"}
-              </button>
+        <div className="ide-right">
+          <div className="editor-bar">
+            <span className="brand-sub">{draftStatus}</span>
+
+            <div className="btn-row">
+              <span className="brand-sub">AI Explanation:</span>
+              <div className="segmented" aria-label="Explanation helper language">
+                <button
+                  type="button"
+                  className={uiLang === "en" ? "seg-btn seg-btn-active" : "seg-btn"}
+                  onClick={() => handleUiLangChange("en")}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  className={uiLang === "hinglish" ? "seg-btn seg-btn-active" : "seg-btn"}
+                  onClick={() => handleUiLangChange("hinglish")}
+                >
+                  Simple Hinglish
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="monaco-wrap">
+          <div className="monaco-box">
             <Editor
-              height="360px"
+              height="390px"
               language={MONACO_LANGUAGE_MAP[language]}
               value={drafts[language]}
               onChange={handleCodeChange}
@@ -518,153 +489,165 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
                 fontSize: 14,
                 scrollBeyondLastLine: false,
                 automaticLayout: true,
+                padding: { top: 12 },
               }}
             />
           </div>
 
-          <div className="doubt-bar">
-            <span className="pill">
-              Selected: Line {selection.startLine}
-              {selection.endLine !== selection.startLine ? `–${selection.endLine}` : ""}
-            </span>
-            <input
-              type="text"
-              className="notes-input"
-              value={doubtQuestion}
-              onChange={(e) => setDoubtQuestion(e.target.value)}
-              placeholder="Optional doubt on selected line(s)..."
-            />
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={askingDoubt}
-              onClick={() => void handleAskDoubt()}
-            >
-              {askingDoubt ? "Checking..." : "Ask Doubt"}
-            </button>
-          </div>
+          <div className="console-box">
+            <div className="btn-row">
+              <span className="badge">
+                Line {selection.startLine}
+                {selection.endLine !== selection.startLine ? `–${selection.endLine}` : ""}
+              </span>
+              <input
+                type="text"
+                className="input"
+                style={{ flex: 1, minWidth: 160, padding: "6px 12px" }}
+                value={doubtQuestion}
+                onChange={(e) => setDoubtQuestion(e.target.value)}
+                placeholder="Ask a doubt about selected line..."
+              />
+              <button
+                type="button"
+                className="btn btn-dark btn-sm"
+                disabled={askingDoubt}
+                onClick={() => void handleAskDoubt()}
+              >
+                {askingDoubt ? "Checking..." : "Ask Doubt"}
+              </button>
+            </div>
 
-          {doubtResult && (
-            <div className="diagnostic-card">
-              <div className="meta-strip">
-                <strong>Line {doubtResult.start_line}–{doubtResult.end_line} Doubt</strong>
-                <span className="pill">{doubtResult.topic_tag}</span>
+            {doubtResult && (
+              <div className="alert alert-info">
+                <div className="btn-row" style={{ marginBottom: 4 }}>
+                  <strong>Line {doubtResult.start_line}–{doubtResult.end_line}</strong>
+                  <span className="badge badge-blue">{doubtResult.topic_tag}</span>
+                </div>
+                <div>{doubtResult.explanation}</div>
+                <div style={{ marginTop: 4 }}><strong>Tip:</strong> {doubtResult.tip}</div>
               </div>
-              <p className="diagnostic-text">{doubtResult.explanation}</p>
-              <p className="diagnostic-tip"><strong>Tip:</strong> {doubtResult.tip}</p>
-            </div>
-          )}
+            )}
 
-          {execError && (
-            <div className="alert-error" role="alert">
-              <strong>Execution Error:</strong> {execError}
+            <div className="segmented" style={{ alignSelf: "flex-start" }}>
+              <button
+                type="button"
+                className={consoleTab === "input" ? "seg-btn seg-btn-active" : "seg-btn"}
+                onClick={() => setConsoleTab("input")}
+              >
+                Test Input
+              </button>
+              <button
+                type="button"
+                className={consoleTab === "result" ? "seg-btn seg-btn-active" : "seg-btn"}
+                onClick={() => setConsoleTab("result")}
+              >
+                Result
+              </button>
+              {dryRunSteps.length > 0 && (
+                <button
+                  type="button"
+                  className={consoleTab === "dryrun" ? "seg-btn seg-btn-active" : "seg-btn"}
+                  onClick={() => setConsoleTab("dryrun")}
+                >
+                  Dry Run
+                </button>
+              )}
+              {approachReview && (
+                <button
+                  type="button"
+                  className={consoleTab === "review" ? "seg-btn seg-btn-active" : "seg-btn"}
+                  onClick={() => setConsoleTab("review")}
+                >
+                  Approach Review
+                </button>
+              )}
             </div>
-          )}
 
-          {runResult && (
-            <div className="output-panel">
-              <div className="meta-strip">
-                <span className="pill"><strong>Run Status:</strong> {runResult.status_description}</span>
-                <span className="pill"><strong>Runner:</strong> {runResult.judge0_language_name}</span>
-                {runResult.time && <span className="pill"><strong>Time:</strong> {runResult.time}s</span>}
-              </div>
-              {runResult.compile_output && (
-                <pre className="output-pre output-err">{runResult.compile_output}</pre>
-              )}
-              {runResult.stderr && (
-                <pre className="output-pre output-err">{runResult.stderr}</pre>
-              )}
-              {runResult.stdout && (
-                <pre className="output-pre">{runResult.stdout}</pre>
-              )}
-            </div>
-          )}
+            {consoleTab === "input" && (
+              <textarea
+                className="textarea"
+                rows={3}
+                value={stdin}
+                onChange={(e) => setStdin(e.target.value)}
+              />
+            )}
 
-          {submitResult && (
-            <div
-              className={
-                submitResult.verdict === "Accepted"
-                  ? "verdict-card verdict-card-ac"
-                  : "verdict-card verdict-card-fail"
-              }
-            >
-              <div className="meta-strip">
-                <strong>{submitResult.verdict}</strong>
-                <span className="pill">
-                  Passed {submitResult.passed_count} / {submitResult.total_count} test cases
-                </span>
-                {!submitResult.saved_to_db && (
-                  <span className="pill pill-warn">Not saved to DB (PostgreSQL offline)</span>
+            {consoleTab === "result" && (
+              <>
+                {execError && <div className="alert alert-err">{execError}</div>}
+
+                {!execError && !runResult && !submitResult && (
+                  <p className="brand-sub">Click Run or Submit to test your code in the sandbox.</p>
                 )}
-              </div>
 
-              {submitResult.failing_input && (
-                <div className="failing-grid">
-                  <div><strong>Input:</strong> <code>{submitResult.failing_input}</code></div>
-                  <div><strong>Expected:</strong> <code>{submitResult.expected_output}</code></div>
-                  <div><strong>Actual:</strong> <code>{submitResult.actual_output || "—"}</code></div>
+                {runResult && (
+                  <div>
+                    <div className="btn-row">
+                      <span className="badge">{runResult.status_description}</span>
+                      <span className="badge">{runResult.judge0_language_name}</span>
+                      {runResult.time && <span className="badge">{runResult.time}s</span>}
+                    </div>
+                    {runResult.compile_output && <pre className="code-pre code-pre-err">{runResult.compile_output}</pre>}
+                    {runResult.stderr && <pre className="code-pre code-pre-err">{runResult.stderr}</pre>}
+                    {runResult.stdout && <pre className="code-pre">{runResult.stdout}</pre>}
+                  </div>
+                )}
+
+                {submitResult && (
+                  <div className={`alert ${submitResult.verdict === "Accepted" ? "alert-ok" : "alert-err"}`}>
+                    <div className="btn-row">
+                      <strong>{submitResult.verdict}</strong>
+                      <span className="badge">{submitResult.passed_count}/{submitResult.total_count} Passed</span>
+                    </div>
+                    {submitResult.failing_input && (
+                      <div style={{ marginTop: 8, fontSize: "0.84rem" }}>
+                        <div><strong>Input:</strong> <code>{submitResult.failing_input}</code></div>
+                        <div><strong>Expected:</strong> <code>{submitResult.expected_output}</code></div>
+                        <div><strong>Actual:</strong> <code>{submitResult.actual_output || "—"}</code></div>
+                      </div>
+                    )}
+                    {submitResult.error_output && <pre className="code-pre code-pre-err">{submitResult.error_output}</pre>}
+                  </div>
+                )}
+              </>
+            )}
+
+            {consoleTab === "dryrun" && activeStep && (
+              <div className="example-card">
+                <div className="tracker-top">
+                  <strong>Step {dryRunIdx + 1} / {dryRunSteps.length}</strong>
+                  <div className="btn-row">
+                    <button type="button" className="btn btn-soft btn-sm" disabled={dryRunIdx === 0} onClick={() => setDryRunIdx((i) => Math.max(0, i - 1))}>Prev</button>
+                    <button type="button" className="btn btn-soft btn-sm" disabled={dryRunIdx >= dryRunSteps.length - 1} onClick={() => setDryRunIdx((i) => Math.min(dryRunSteps.length - 1, i + 1))}>Next</button>
+                    <button type="button" className="btn btn-soft btn-sm" onClick={() => setDryRunIdx(0)}>Reset</button>
+                  </div>
                 </div>
-              )}
-
-              {submitResult.error_output && (
-                <pre className="output-pre output-err">{submitResult.error_output}</pre>
-              )}
-            </div>
-          )}
-
-          {activeStep && (
-            <div className="diagnostic-card">
-              <div className="editor-toolbar">
-                <strong>
-                  Dry Run Stepper ({dryRunIdx + 1} / {dryRunSteps.length})
-                </strong>
-                <div className="button-row">
-                  <button
-                    type="button"
-                    className="btn-small"
-                    disabled={dryRunIdx === 0}
-                    onClick={() => setDryRunIdx((i) => Math.max(0, i - 1))}
-                  >
-                    Prev
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-small"
-                    disabled={dryRunIdx >= dryRunSteps.length - 1}
-                    onClick={() => setDryRunIdx((i) => Math.min(dryRunSteps.length - 1, i + 1))}
-                  >
-                    Next
-                  </button>
-                  <button type="button" className="btn-small" onClick={() => setDryRunIdx(0)}>
-                    Reset
-                  </button>
+                <div className="btn-row" style={{ marginTop: 6 }}>
+                  <span className="badge">left: {activeStep.left}</span>
+                  <span className="badge">right: {activeStep.right}</span>
+                  <span className="badge">sum: {activeStep.window_sum}</span>
+                  <span className="badge">best: {activeStep.best_len}</span>
                 </div>
+                <div style={{ marginTop: 6 }}>{activeStep.explanation}</div>
               </div>
-              <div className="meta-strip" style={{ marginTop: 8 }}>
-                <span className="pill"><strong>left:</strong> {activeStep.left}</span>
-                <span className="pill"><strong>right:</strong> {activeStep.right}</span>
-                <span className="pill"><strong>window_sum:</strong> {activeStep.window_sum}</span>
-                <span className="pill"><strong>best_len:</strong> {activeStep.best_len}</span>
-              </div>
-              <p className="diagnostic-text">{activeStep.explanation}</p>
-            </div>
-          )}
+            )}
 
-          {approachReview && (
-            <div className="review-card">
-              <div className="meta-strip">
-                <strong>Approach Review: {approachReview.detected_approach}</strong>
-                <span className="pill"><strong>Time:</strong> {approachReview.time_complexity}</span>
-                <span className="pill"><strong>Space:</strong> {approachReview.space_complexity}</span>
+            {consoleTab === "review" && approachReview && (
+              <div className="alert alert-ok">
+                <div className="btn-row" style={{ marginBottom: 6 }}>
+                  <strong>{approachReview.detected_approach}</strong>
+                  <span className="badge">Time: {approachReview.time_complexity}</span>
+                  <span className="badge">Space: {approachReview.space_complexity}</span>
+                </div>
+                <div>{approachReview.summary}</div>
+                <div style={{ marginTop: 4 }}><strong>Trade-offs:</strong> {approachReview.tradeoffs}</div>
+                <div style={{ marginTop: 4 }}><strong>Next:</strong> {approachReview.better_approach}</div>
               </div>
-              <p className="diagnostic-text">{approachReview.summary}</p>
-              <p className="diagnostic-text"><strong>Trade-offs:</strong> {approachReview.tradeoffs}</p>
-              <p className="diagnostic-tip"><strong>Better / Next:</strong> {approachReview.better_approach}</p>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
-      )}
     </section>
   );
 }
