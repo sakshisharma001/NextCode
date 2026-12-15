@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiFetch } from "../lib/api";
 import type {
   RevisionTask,
   SupportedLanguage,
@@ -31,8 +32,8 @@ export function InterviewTwistPanel({ slug, language, uiLang }: InterviewTwistPa
   const loadData = async () => {
     try {
       const [twistRes, revRes] = await Promise.all([
-        fetch(`/api/learning/twists/${slug}`),
-        fetch(`/api/learning/revision/${slug}`),
+        apiFetch(`/api/learning/twists/${slug}`),
+        apiFetch(`/api/learning/revision/${slug}`),
       ]);
       if (twistRes.ok) {
         const data = (await twistRes.json()) as TwistSpec;
@@ -58,7 +59,7 @@ export function InterviewTwistPanel({ slug, language, uiLang }: InterviewTwistPa
 
   const handleCheckTwist1 = async () => {
     if (!selectedPattern) return;
-    const res = await fetch(`/api/learning/twists/${slug}/twist1`, {
+    const res = await apiFetch(`/api/learning/twists/${slug}/twist1`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ selected_pattern: selectedPattern, ui_lang: uiLang }),
@@ -90,7 +91,7 @@ export function InterviewTwistPanel({ slug, language, uiLang }: InterviewTwistPa
 
     setRunningBreak(true);
     try {
-      const res = await fetch(`/api/learning/twists/${slug}/break-my-code`, {
+      const res = await apiFetch(`/api/learning/twists/${slug}/break-my-code`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -125,7 +126,7 @@ export function InterviewTwistPanel({ slug, language, uiLang }: InterviewTwistPa
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div className="twist-box">
-        <div className="tracker-top">
+        <div className="toolbar" style={{ marginBottom: 6 }}>
           <strong style={{ fontSize: "0.92rem" }}>{spec.twist1_title}</strong>
           {spec.twist1_passed && <span className="badge badge-green">Verified ✓</span>}
         </div>
@@ -163,7 +164,7 @@ export function InterviewTwistPanel({ slug, language, uiLang }: InterviewTwistPa
       </div>
 
       <div className="twist-box">
-        <div className="tracker-top">
+        <div className="toolbar" style={{ marginBottom: 6 }}>
           <strong style={{ fontSize: "0.92rem" }}>{spec.twist2_title}</strong>
           {spec.twist2_adapted && <span className="badge badge-green">Adapted ✓</span>}
         </div>

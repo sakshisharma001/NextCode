@@ -7,7 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.models import Base
+from app.models import Base, User
 from app.routes.sheets import get_sheet, import_sheet, list_sheets, update_sheet_row
 from app.schemas import SheetRowUpdateRequest
 
@@ -22,6 +22,10 @@ class SheetsPersistenceTests(unittest.TestCase):
         Base.metadata.create_all(bind=self.engine)
         self.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
         self.db: Session = self.SessionLocal()
+        self.user = User(name="Sakshi", email="sakshi@test.dev", password_hash="x", role="student")
+        self.db.add(self.user)
+        self.db.commit()
+        self.db.refresh(self.user)
 
     def tearDown(self) -> None:
         self.db.close()
@@ -45,6 +49,7 @@ class SheetsPersistenceTests(unittest.TestCase):
                 link_col="Problem Link",
                 title="Placement Prep",
                 db=self.db,
+                current_user=self.user,
             )
         )
 
@@ -57,6 +62,7 @@ class SheetsPersistenceTests(unittest.TestCase):
             row_id=first_row_id,
             payload=SheetRowUpdateRequest(status="solved", notes="O(n) sliding window"),
             db=self.db,
+            current_user=self.user,
         )
         self.assertEqual(updated.status, "solved")
         self.assertEqual(updated.notes, "O(n) sliding window")
@@ -64,12 +70,12 @@ class SheetsPersistenceTests(unittest.TestCase):
         # Simulate browser refresh: fetch sheet list and full sheet detail with a fresh session.
         fresh_db = self.SessionLocal()
         try:
-            summaries = list_sheets(db=fresh_db)
+            summaries = list_sheets(db=fresh_db, current_user=self.user)
             self.assertEqual(len(summaries), 1)
             self.assertEqual(summaries[0].solved_count, 1)
             self.assertEqual(summaries[0].total_rows, 3)
 
-            restored = get_sheet(sheet_id=imported.id, db=fresh_db)
+            restored = get_sheet(sheet_id=imported.id, db=fresh_db, current_user=self.user)
             self.assertEqual([r.row_order for r in restored.rows], [0, 1, 2])
             self.assertEqual(restored.rows[0].status, "solved")
             self.assertEqual(restored.rows[0].notes, "O(n) sliding window")
@@ -88,6 +94,7 @@ class SheetsPersistenceTests(unittest.TestCase):
                     link_col=None,
                     title=None,
                     db=self.db,
+                    current_user=self.user,
                 )
             )
         self.assertEqual(ctx.exception.status_code, 400)

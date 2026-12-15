@@ -1,10 +1,23 @@
 import { useEffect, useState } from "react";
+import { AuthScreen } from "./components/AuthScreen";
 import { HowItWorksModal } from "./components/HowItWorksModal";
 import { ProblemWorkspace } from "./components/ProblemWorkspace";
 import { SheetTracker } from "./components/SheetTracker";
 import { SheetUploadPreview } from "./components/SheetUploadPreview";
 import { TeacherDashboard } from "./components/TeacherDashboard";
-import type { SheetDetail, SheetRow, SheetSummary } from "./types/sheet";
+import {
+  apiFetch,
+  getStoredToken,
+  setStoredToken,
+  setUnauthorizedHandler,
+} from "./lib/api";
+import type {
+  AuthTokenResponse,
+  AuthUser,
+  SheetDetail,
+  SheetRow,
+  SheetSummary,
+} from "./types/sheet";
 import "./styles.css";
 
 interface HealthResponse {
@@ -14,27 +27,57 @@ interface HealthResponse {
 }
 
 const ACTIVE_SHEET_STORAGE_KEY = "nextcode_active_sheet_id";
+const THEME_STORAGE_KEY = "nextcode_theme";
 
 export default function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthLoading, setHealthLoading] = useState<boolean>(true);
+  const [theme, setTheme] = useState<"dark" | "light">(
+    () => (localStorage.getItem(THEME_STORAGE_KEY) === "light" ? "light" : "dark")
+  );
+
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
+  const [view, setView] = useState<"problems" | "import" | "teacher">("problems");
 
   const [sheets, setSheets] = useState<SheetSummary[]>([]);
   const [activeSheet, setActiveSheet] = useState<SheetDetail | null>(null);
   const [activeProblemSlug, setActiveProblemSlug] = useState<string | null>(null);
   const [activeRowId, setActiveRowId] = useState<number | null>(null);
   const [activeProblemTab, setActiveProblemTab] = useState<"description" | "submissions" | "twist">("description");
-  const [role, setRole] = useState<"student" | "teacher">("student");
-  const [showUploader, setShowUploader] = useState<boolean>(false);
   const [showGuide, setShowGuide] = useState<boolean>(false);
-  const [loadingSheets, setLoadingSheets] = useState<boolean>(true);
+  const [loadingSheets, setLoadingSheets] = useState<boolean>(false);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
+  }, [theme]);
+
+  const handleLogout = () => {
+    setStoredToken(null);
+    setUser(null);
+    setSheets([]);
+    setActiveSheet(null);
+    setActiveProblemSlug(null);
+    setActiveRowId(null);
+    setView("problems");
+  };
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setUser(null);
+      setSheets([]);
+      setActiveSheet(null);
+      setActiveProblemSlug(null);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
 
   const fetchHealth = async () => {
     setHealthLoading(true);
     try {
       const res = await fetch("/api/health");
-      const data = (await res.json()) as HealthResponse;
-      setHealth(data);
+      setHealth((await res.json()) as HealthResponse);
     } catch {
       setHealth(null);
     } finally {
@@ -44,11 +87,11 @@ export default function App() {
 
   const loadSheetDetail = async (sheetId: number) => {
     try {
-      const res = await fetch(`/api/sheets/${sheetId}`);
+      const res = await apiFetch(`/api/sheets/${sheetId}`);
       if (!res.ok) return;
       const detail = (await res.json()) as SheetDetail;
       setActiveSheet(detail);
-      setShowUploader(false);
+      setView("problems");
       localStorage.setItem(ACTIVE_SHEET_STORAGE_KEY, String(detail.id));
     } catch {
       // Handled gracefully.
@@ -58,10 +101,10 @@ export default function App() {
   const loadSavedSheets = async () => {
     setLoadingSheets(true);
     try {
-      const res = await fetch("/api/sheets");
+      const res = await apiFetch("/api/sheets");
       if (!res.ok) {
         setSheets([]);
-        setShowUploader(true);
+        setView("import");
         return;
       }
       const list = (await res.json()) as SheetSummary[];
@@ -72,10 +115,10 @@ export default function App() {
         const target = list.find((s) => s.id === storedId) ?? list[0];
         await loadSheetDetail(target.id);
       } else {
-        setShowUploader(true);
+        setView("import");
       }
     } catch {
-      setShowUploader(true);
+      setView("import");
     } finally {
       setLoadingSheets(false);
     }
@@ -83,12 +126,41 @@ export default function App() {
 
   useEffect(() => {
     void fetchHealth();
-    void loadSavedSheets();
+    const restoreSession = async () => {
+      const token = getStoredToken();
+      if (!token) {
+        setAuthChecking(false);
+        return;
+      }
+      try {
+        const res = await apiFetch("/api/auth/me");
+        if (res.ok) {
+          const me = (await res.json()) as AuthUser;
+          setUser(me);
+          setView(me.role === "teacher" ? "teacher" : "problems");
+          await loadSavedSheets();
+        } else {
+          setStoredToken(null);
+        }
+      } catch {
+        setStoredToken(null);
+      } finally {
+        setAuthChecking(false);
+      }
+    };
+    void restoreSession();
   }, []);
+
+  const handleAuthenticated = (payload: AuthTokenResponse) => {
+    setStoredToken(payload.access_token);
+    setUser(payload.user);
+    setView(payload.user.role === "teacher" ? "teacher" : "problems");
+    void loadSavedSheets();
+  };
 
   const handleSheetImported = (sheet: SheetDetail) => {
     setActiveSheet(sheet);
-    setShowUploader(false);
+    setView("problems");
     localStorage.setItem(ACTIVE_SHEET_STORAGE_KEY, String(sheet.id));
     setSheets((prev) => [
       {
@@ -117,56 +189,89 @@ export default function App() {
   };
 
   const dbConnected = health?.database === "connected";
+  const inIde = Boolean(user && view === "problems" && activeProblemSlug);
 
   return (
     <div className="app-shell">
       <nav className="navbar">
         <div className="navbar-inner">
-          <div
-            className="brand"
-            onClick={() => {
-              setRole("student");
-              setActiveProblemSlug(null);
-            }}
-          >
-            <div className="brand-mark">NC</div>
-            <div>
+          <div className="nav-left">
+            <div
+              className="brand"
+              onClick={() => {
+                setActiveProblemSlug(null);
+                setView(user?.role === "teacher" ? "teacher" : "problems");
+              }}
+            >
+              <div className="brand-mark">NC</div>
               <h1 className="brand-title">NextCode</h1>
-              <p className="brand-sub">DSA Practice Workspace</p>
             </div>
+
+            {user && (
+              <div className="nav-tabs">
+                <button
+                  type="button"
+                  className={view === "problems" ? "nav-tab nav-tab-active" : "nav-tab"}
+                  onClick={() => {
+                    setActiveProblemSlug(null);
+                    setView("problems");
+                  }}
+                >
+                  Problems
+                </button>
+                <button
+                  type="button"
+                  className={view === "import" ? "nav-tab nav-tab-active" : "nav-tab"}
+                  onClick={() => {
+                    setActiveProblemSlug(null);
+                    setView("import");
+                  }}
+                >
+                  Import Sheet
+                </button>
+                {user.role === "teacher" && (
+                  <button
+                    type="button"
+                    className={view === "teacher" ? "nav-tab nav-tab-active" : "nav-tab"}
+                    onClick={() => {
+                      setActiveProblemSlug(null);
+                      setView("teacher");
+                    }}
+                  >
+                    Teacher Insights
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="nav-actions">
-            <div className="segmented" role="group" aria-label="Mode switcher">
+            <div className="segmented" aria-label="Color theme">
               <button
                 type="button"
-                className={role === "student" ? "seg-btn seg-btn-active" : "seg-btn"}
-                onClick={() => setRole("student")}
+                className={theme === "dark" ? "seg-btn seg-btn-active" : "seg-btn"}
+                onClick={() => setTheme("dark")}
               >
-                Practice
+                Dark
               </button>
               <button
                 type="button"
-                className={role === "teacher" ? "seg-btn seg-btn-active" : "seg-btn"}
-                onClick={() => setRole("teacher")}
+                className={theme === "light" ? "seg-btn seg-btn-active" : "seg-btn"}
+                onClick={() => setTheme("light")}
               >
-                Teacher
+                Light
               </button>
             </div>
 
-            <button
-              type="button"
-              className="btn btn-soft btn-sm"
-              onClick={() => setShowGuide(true)}
-            >
-              How It Works
+            <button type="button" className="btn btn-soft btn-sm" onClick={() => setShowGuide(true)}>
+              Guide
             </button>
 
             <button
               type="button"
               className="status-pill"
               onClick={() => void fetchHealth()}
-              title="Click to refresh database status"
+              title="Refresh database status"
             >
               <span
                 className={
@@ -179,24 +284,42 @@ export default function App() {
                         : "dot dot-red"
                 }
               />
-              {healthLoading ? "Checking" : dbConnected ? "DB Ready" : health ? "DB Offline" : "Offline"}
+              {healthLoading ? "..." : dbConnected ? "DB Ready" : health ? "DB Offline" : "Offline"}
             </button>
+
+            {user && (
+              <div className="btn-row">
+                <span className="badge badge-amber">
+                  {user.name} · {user.role === "teacher" ? "Teacher" : "Student"}
+                </span>
+                <button type="button" className="btn btn-soft btn-sm" onClick={handleLogout}>
+                  Logout
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </nav>
 
-      <main className="page-container">
-        {role === "teacher" ? (
+      <main className={inIde ? "page-container page-container-ide" : "page-container"}>
+        {authChecking ? (
+          <div className="lc-card centered-card">
+            <p className="card-subtitle">Checking session...</p>
+          </div>
+        ) : !user ? (
+          <AuthScreen onAuthenticated={handleAuthenticated} />
+        ) : view === "teacher" && user.role === "teacher" ? (
           <TeacherDashboard />
         ) : loadingSheets ? (
-          <div className="apple-card centered-card">
-            <p className="card-subtitle">Loading your workspace...</p>
+          <div className="lc-card centered-card">
+            <p className="card-subtitle">Loading workspace...</p>
           </div>
         ) : activeProblemSlug ? (
           <ProblemWorkspace
             slug={activeProblemSlug}
             sheetRowId={activeRowId}
             initialTab={activeProblemTab}
+            theme={theme}
             onSheetSynced={() => {
               if (activeSheet) void loadSheetDetail(activeSheet.id);
             }}
@@ -206,17 +329,17 @@ export default function App() {
               if (activeSheet) void loadSheetDetail(activeSheet.id);
             }}
           />
-        ) : showUploader || !activeSheet ? (
+        ) : view === "import" || !activeSheet ? (
           <SheetUploadPreview
             onImported={handleSheetImported}
-            onCancel={activeSheet ? () => setShowUploader(false) : undefined}
+            onCancel={activeSheet ? () => setView("problems") : undefined}
           />
         ) : (
           <SheetTracker
             sheet={activeSheet}
             sheets={sheets}
             onSelectSheet={(id) => void loadSheetDetail(id)}
-            onNewSheet={() => setShowUploader(true)}
+            onNewSheet={() => setView("import")}
             onRowUpdated={handleRowUpdated}
             onOpenProblem={(slug, tab = "description", rowId) => {
               setActiveProblemTab(tab);

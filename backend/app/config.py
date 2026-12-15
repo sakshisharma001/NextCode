@@ -22,6 +22,11 @@ class Settings:
             "JUDGE0_URL",
             "http://127.0.0.1:2358",
         ).rstrip("/")
+        self.jwt_secret: str = os.getenv(
+            "JWT_SECRET",
+            "nextcode-dev-secret-change-me",
+        )
+        self.jwt_expire_minutes: int = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))
 
 
 settings = Settings()

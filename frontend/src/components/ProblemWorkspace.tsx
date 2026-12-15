@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
+import { apiFetch } from "../lib/api";
 import { InterviewTwistPanel } from "./InterviewTwistPanel";
 import type {
   ApproachReviewResult,
@@ -17,12 +18,13 @@ interface ProblemWorkspaceProps {
   slug: string;
   sheetRowId?: number | null;
   initialTab?: "description" | "submissions" | "twist";
+  theme?: "dark" | "light";
   onSheetSynced?: () => void;
   onBack: () => void;
 }
 
 const LANGUAGE_LABELS: Record<SupportedLanguage, string> = {
-  python: "Python",
+  python: "Python 3",
   cpp: "C++",
   java: "Java",
   javascript: "JavaScript",
@@ -39,6 +41,7 @@ export function ProblemWorkspace({
   slug,
   sheetRowId = null,
   initialTab = "description",
+  theme = "dark",
   onSheetSynced,
   onBack,
 }: ProblemWorkspaceProps) {
@@ -111,9 +114,9 @@ export function ProblemWorkspace({
       setLoadError(null);
       try {
         const [probRes, langRes, subRes] = await Promise.all([
-          fetch(`/api/problems/${slug}`),
-          fetch("/api/execute/languages"),
-          fetch(`/api/execute/submissions/${slug}`),
+          apiFetch(`/api/problems/${slug}`),
+          apiFetch("/api/execute/languages"),
+          apiFetch(`/api/execute/submissions/${slug}`),
         ]);
 
         if (!probRes.ok) {
@@ -129,12 +132,8 @@ export function ProblemWorkspace({
           setStdin(probData.sample_stdin);
         }
 
-        if (langRes.ok && active) {
-          setRunnerStatus((await langRes.json()) as LanguagesStatusResponse);
-        }
-        if (subRes.ok && active) {
-          setSubmissions((await subRes.json()) as SubmissionResult[]);
-        }
+        if (langRes.ok && active) setRunnerStatus((await langRes.json()) as LanguagesStatusResponse);
+        if (subRes.ok && active) setSubmissions((await subRes.json()) as SubmissionResult[]);
       } catch (err) {
         if (active) setLoadError(err instanceof Error ? err.message : "Failed to load workspace.");
       } finally {
@@ -151,7 +150,7 @@ export function ProblemWorkspace({
 
   const fetchDryRun = async (failingInput: string, targetUiLang: UiLanguage) => {
     try {
-      const res = await fetch(`/api/problems/${slug}/dry-run`, {
+      const res = await apiFetch(`/api/problems/${slug}/dry-run`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ failing_input: failingInput, ui_lang: targetUiLang }),
@@ -172,14 +171,12 @@ export function ProblemWorkspace({
     targetUiLang: UiLanguage
   ) => {
     try {
-      const res = await fetch(`/api/problems/${slug}/review`, {
+      const res = await apiFetch(`/api/problems/${slug}/review`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ language: targetLang, source_code: code, ui_lang: targetUiLang }),
       });
-      if (res.ok) {
-        setApproachReview((await res.json()) as ApproachReviewResult);
-      }
+      if (res.ok) setApproachReview((await res.json()) as ApproachReviewResult);
     } catch {
       // Optional.
     }
@@ -187,12 +184,8 @@ export function ProblemWorkspace({
 
   const handleUiLangChange = (nextLang: UiLanguage) => {
     setUiLang(nextLang);
-    if (submitResult?.verdict === "Wrong Answer") {
-      void fetchDryRun(submitResult.failing_input, nextLang);
-    }
-    if (submitResult?.verdict === "Accepted") {
-      void fetchApproachReview(language, drafts[language], nextLang);
-    }
+    if (submitResult?.verdict === "Wrong Answer") void fetchDryRun(submitResult.failing_input, nextLang);
+    if (submitResult?.verdict === "Accepted") void fetchApproachReview(language, drafts[language], nextLang);
   };
 
   const handleEditorMount: OnMount = (editor) => {
@@ -213,7 +206,7 @@ export function ProblemWorkspace({
     setAskingDoubt(true);
     setDoubtSaved(false);
     try {
-      const res = await fetch(`/api/problems/${slug}/doubt`, {
+      const res = await apiFetch(`/api/problems/${slug}/doubt`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -237,7 +230,7 @@ export function ProblemWorkspace({
   const handleSaveDoubtToNote = async () => {
     if (!sheetRowId || !doubtResult) return;
     const noteText = `[L${doubtResult.start_line}-${doubtResult.end_line} ${doubtResult.topic_tag}] ${doubtResult.tip}`;
-    const res = await fetch(`/api/sheets/rows/${sheetRowId}`, {
+    const res = await apiFetch(`/api/sheets/rows/${sheetRowId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ notes: noteText }),
@@ -251,12 +244,12 @@ export function ProblemWorkspace({
   const persistDraft = async (lang: SupportedLanguage, code: string) => {
     setDraftStatus("Saving...");
     try {
-      const res = await fetch(`/api/problems/${slug}/drafts/${lang}`, {
+      const res = await apiFetch(`/api/problems/${slug}/drafts/${lang}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code }),
       });
-      setDraftStatus(res.ok ? "Draft saved" : "Local only (DB offline)");
+      setDraftStatus(res.ok ? "Saved ✓" : "Local only");
     } catch {
       setDraftStatus("Save failed");
     }
@@ -265,7 +258,7 @@ export function ProblemWorkspace({
   const handleCodeChange = (value: string | undefined) => {
     const nextCode = value ?? "";
     setDrafts((prev) => ({ ...prev, [language]: nextCode }));
-    setDraftStatus("Typing...");
+    setDraftStatus("Editing...");
 
     if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
     const targetLang = language;
@@ -288,7 +281,7 @@ export function ProblemWorkspace({
     setSubmitResult(null);
     setConsoleTab("result");
     try {
-      const res = await fetch("/api/execute/run", {
+      const res = await apiFetch("/api/execute/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -321,7 +314,7 @@ export function ProblemWorkspace({
     setConsoleTab("result");
     try {
       const code = drafts[language];
-      const res = await fetch("/api/execute/submit", {
+      const res = await apiFetch("/api/execute/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ problem_slug: slug, language, source_code: code }),
@@ -350,18 +343,18 @@ export function ProblemWorkspace({
 
   if (loading) {
     return (
-      <div className="apple-card centered-card">
-        <p className="card-subtitle">Opening workspace...</p>
+      <div className="lc-card centered-card">
+        <p className="card-subtitle">Loading problem workspace...</p>
       </div>
     );
   }
 
   if (loadError || !problem) {
     return (
-      <div className="apple-card centered-card">
+      <div className="lc-card centered-card">
         <div className="alert alert-err">{loadError ?? "Problem not found."}</div>
         <button type="button" className="btn btn-soft btn-sm" style={{ marginTop: 12 }} onClick={onBack}>
-          ← Back to Sheet
+          ← Back to Problems
         </button>
       </div>
     );
@@ -370,164 +363,176 @@ export function ProblemWorkspace({
   const currentLangInfo = runnerStatus?.languages.find((l) => l.language === language);
   const busy = running || submitting;
   const activeStep = dryRunSteps[dryRunIdx];
-  const diffBadgeClass = problem.difficulty === "Easy" ? "badge badge-green" : "badge badge-amber";
   const mins = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
   const secs = String(elapsedSeconds % 60).padStart(2, "0");
 
   return (
-    <section className="ide-shell">
-      <div className="ide-header">
+    <div>
+      <div className="ide-topbar">
         <div className="btn-row">
           <button type="button" className="btn btn-soft btn-sm" onClick={onBack}>
-            ← Sheet
+            ← Problem List
           </button>
-          <strong style={{ fontSize: "1.02rem" }}>{problem.title}</strong>
-          <span className={diffBadgeClass}>{problem.difficulty}</span>
-          <span className="badge">{problem.topic}</span>
-          <span className="badge">{mins}:{secs}</span>
-          {doubtsCount > 0 && <span className="badge badge-blue">Doubts: {doubtsCount}</span>}
+          <span style={{ fontWeight: 700 }}>{problem.title}</span>
+          <span className={problem.difficulty === "Easy" ? "diff-easy" : "diff-medium"}>
+            {problem.difficulty}
+          </span>
         </div>
 
         <div className="btn-row">
+          <button type="button" className="btn btn-soft btn-sm" disabled={busy} onClick={() => void handleRun()}>
+            {running ? "Running..." : "▶ Run"}
+          </button>
+          <button type="button" className="btn btn-green btn-sm" disabled={busy} onClick={() => void handleSubmit()}>
+            {submitting ? "Judging..." : "Submit"}
+          </button>
+        </div>
+
+        <div className="btn-row">
+          <span className="badge">⏱ {mins}:{secs}</span>
+          {doubtsCount > 0 && <span className="badge badge-blue">Doubts: {doubtsCount}</span>}
           <span className="status-pill" title={runnerStatus?.detail ?? undefined}>
             <span className={runnerStatus?.runner_reachable ? "dot dot-green" : "dot dot-amber"} />
             {runnerStatus?.runner_reachable
-              ? `Runner Ready${currentLangInfo?.judge0_id ? ` · #${currentLangInfo.judge0_id}` : ""}`
+              ? `Judge0 #${currentLangInfo?.judge0_id ?? ""}`
               : "Sandbox Offline"}
           </span>
-
-          <select
-            className="select-compact"
-            value={language}
-            onChange={(e) => setLanguage(e.target.value as SupportedLanguage)}
-            aria-label="Programming language"
-          >
-            {(Object.keys(LANGUAGE_LABELS) as SupportedLanguage[]).map((langKey) => (
-              <option key={langKey} value={langKey}>
-                {LANGUAGE_LABELS[langKey]}
-              </option>
-            ))}
-          </select>
-
-          <button type="button" className="btn btn-soft btn-sm" onClick={handleResetStarter} disabled={busy}>
-            Reset
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void handleRun()}>
-            {running ? "Running..." : "Run"}
-          </button>
-          <button type="button" className="btn btn-blue btn-sm" disabled={busy} onClick={() => void handleSubmit()}>
-            {submitting ? "Grading..." : "Submit"}
-          </button>
         </div>
       </div>
 
-      <div className="ide-split">
-        <div className="ide-left">
-          <div className="segmented" style={{ alignSelf: "flex-start" }}>
-            <button
-              type="button"
-              className={leftTab === "description" ? "seg-btn seg-btn-active" : "seg-btn"}
-              onClick={() => setLeftTab("description")}
-            >
-              Description
-            </button>
-            <button
-              type="button"
-              className={leftTab === "submissions" ? "seg-btn seg-btn-active" : "seg-btn"}
-              onClick={() => setLeftTab("submissions")}
-            >
-              Submissions ({submissions.length})
-            </button>
-            <button
-              type="button"
-              className={leftTab === "twist" ? "seg-btn seg-btn-active" : "seg-btn"}
-              onClick={() => setLeftTab("twist")}
-            >
-              Interview Twist
-            </button>
+      <div className="ide-grid">
+        <section className="ide-pane">
+          <div className="pane-tabs">
+            <div className="segmented">
+              <button
+                type="button"
+                className={leftTab === "description" ? "seg-btn seg-btn-active" : "seg-btn"}
+                onClick={() => setLeftTab("description")}
+              >
+                Description
+              </button>
+              <button
+                type="button"
+                className={leftTab === "submissions" ? "seg-btn seg-btn-active" : "seg-btn"}
+                onClick={() => setLeftTab("submissions")}
+              >
+                Submissions ({submissions.length})
+              </button>
+              <button
+                type="button"
+                className={leftTab === "twist" ? "seg-btn seg-btn-active" : "seg-btn"}
+                onClick={() => setLeftTab("twist")}
+              >
+                ⚡ Interview Twist
+              </button>
+            </div>
+            <span className="badge">{problem.topic}</span>
           </div>
 
-          {leftTab === "description" && (
-            <>
-              <p style={{ margin: 0, lineHeight: 1.6, fontSize: "0.92rem" }}>{problem.statement}</p>
+          <div className="pane-body">
+            {leftTab === "description" && (
+              <>
+                <h2 style={{ margin: 0, fontSize: "1.22rem" }}>{problem.title}</h2>
+                <p style={{ margin: 0, lineHeight: 1.65, fontSize: "0.9rem" }}>{problem.statement}</p>
 
-              <strong style={{ fontSize: "0.86rem", marginTop: 4 }}>Examples</strong>
-              {problem.examples.map((ex, idx) => (
-                <div key={idx} className="example-card">
-                  <div><strong>Input:</strong> <code>{ex.input}</code></div>
-                  <div><strong>Output:</strong> <code>{ex.output}</code></div>
-                  <div className="brand-sub">{ex.explanation}</div>
-                </div>
-              ))}
-
-              <strong style={{ fontSize: "0.86rem", marginTop: 4 }}>Constraints</strong>
-              <div className="btn-row">
-                {problem.constraints.map((c) => (
-                  <span key={c} className="badge"><code>{c}</code></span>
-                ))}
-              </div>
-            </>
-          )}
-
-          {leftTab === "submissions" && (
-            submissions.length === 0 ? (
-              <p className="card-subtitle">No submissions yet. Write your code and click Submit.</p>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {submissions.map((item, idx) => (
-                  <div key={item.id ?? `sub-${idx}`} className="example-card">
-                    <div className="tracker-top">
-                      <strong style={{ color: item.verdict === "Accepted" ? "var(--green)" : "var(--red)" }}>
-                        {item.verdict}
-                      </strong>
-                      <span className="badge">
-                        {LANGUAGE_LABELS[item.language]} • {item.passed_count}/{item.total_count}
-                      </span>
+                {problem.examples.map((ex, idx) => (
+                  <div key={idx}>
+                    <div style={{ fontSize: "0.82rem", fontWeight: 700, marginBottom: 6 }}>
+                      Example {idx + 1}:
+                    </div>
+                    <div className="example-block">
+                      <div><strong>Input:</strong> {ex.input}</div>
+                      <div><strong>Output:</strong> {ex.output}</div>
+                      <div style={{ color: "var(--text-muted)" }}>Explanation: {ex.explanation}</div>
                     </div>
                   </div>
                 ))}
+
+                <div>
+                  <div style={{ fontSize: "0.82rem", fontWeight: 700, marginBottom: 6 }}>Constraints:</div>
+                  <div className="btn-row">
+                    {problem.constraints.map((c) => (
+                      <span key={c} className="badge"><code>{c}</code></span>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {leftTab === "submissions" && (
+              submissions.length === 0 ? (
+                <p className="card-subtitle">No submissions yet. Click Submit to grade your solution.</p>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {submissions.map((item, idx) => (
+                    <div key={item.id ?? `sub-${idx}`} className="stat-row">
+                      <strong style={{ color: item.verdict === "Accepted" ? "var(--lc-green)" : "var(--lc-red)" }}>
+                        {item.verdict}
+                      </strong>
+                      <span style={{ color: "var(--text-muted)" }}>
+                        {LANGUAGE_LABELS[item.language]} • {item.passed_count}/{item.total_count}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )
+            )}
+
+            {leftTab === "twist" && (
+              <InterviewTwistPanel slug={slug} language={language} uiLang={uiLang} />
+            )}
+          </div>
+        </section>
+
+        <div className="ide-right-col">
+          <section className="ide-pane">
+            <div className="pane-tabs">
+              <div className="btn-row">
+                <select
+                  className="select-compact"
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as SupportedLanguage)}
+                  aria-label="Programming language"
+                >
+                  {(Object.keys(LANGUAGE_LABELS) as SupportedLanguage[]).map((langKey) => (
+                    <option key={langKey} value={langKey}>
+                      {LANGUAGE_LABELS[langKey]}
+                    </option>
+                  ))}
+                </select>
+                <span className="card-subtitle" style={{ margin: 0 }}>{draftStatus}</span>
               </div>
-            )
-          )}
 
-          {leftTab === "twist" && (
-            <InterviewTwistPanel slug={slug} language={language} uiLang={uiLang} />
-          )}
-        </div>
-
-        <div className="ide-right">
-          <div className="editor-bar">
-            <span className="brand-sub">{draftStatus}</span>
-
-            <div className="btn-row">
-              <span className="brand-sub">AI Explanation:</span>
-              <div className="segmented" aria-label="Explanation helper language">
-                <button
-                  type="button"
-                  className={uiLang === "en" ? "seg-btn seg-btn-active" : "seg-btn"}
-                  onClick={() => handleUiLangChange("en")}
-                >
-                  English
-                </button>
-                <button
-                  type="button"
-                  className={uiLang === "hinglish" ? "seg-btn seg-btn-active" : "seg-btn"}
-                  onClick={() => handleUiLangChange("hinglish")}
-                >
-                  Simple Hinglish
+              <div className="btn-row">
+                <div className="segmented" aria-label="Explanation language">
+                  <button
+                    type="button"
+                    className={uiLang === "en" ? "seg-btn seg-btn-active" : "seg-btn"}
+                    onClick={() => handleUiLangChange("en")}
+                  >
+                    EN
+                  </button>
+                  <button
+                    type="button"
+                    className={uiLang === "hinglish" ? "seg-btn seg-btn-active" : "seg-btn"}
+                    onClick={() => handleUiLangChange("hinglish")}
+                  >
+                    Hinglish
+                  </button>
+                </div>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetStarter} disabled={busy}>
+                  Reset
                 </button>
               </div>
             </div>
-          </div>
 
-          <div className="monaco-box">
             <Editor
               height="390px"
               language={MONACO_LANGUAGE_MAP[language]}
               value={drafts[language]}
               onChange={handleCodeChange}
               onMount={handleEditorMount}
-              theme="vs-light"
+              theme={theme === "dark" ? "vs-dark" : "vs-light"}
               options={{
                 minimap: { enabled: false },
                 fontSize: 14,
@@ -536,10 +541,8 @@ export function ProblemWorkspace({
                 padding: { top: 12 },
               }}
             />
-          </div>
 
-          <div className="console-box">
-            <div className="btn-row">
+            <div className="pane-tabs" style={{ borderTop: "1px solid var(--border)", borderBottom: "none" }}>
               <span className="badge">
                 Line {selection.startLine}
                 {selection.endLine !== selection.startLine ? `–${selection.endLine}` : ""}
@@ -547,163 +550,169 @@ export function ProblemWorkspace({
               <input
                 type="text"
                 className="input"
-                style={{ flex: 1, minWidth: 160, padding: "6px 12px" }}
+                style={{ flex: 1, minWidth: 150, padding: "5px 10px" }}
                 value={doubtQuestion}
                 onChange={(e) => setDoubtQuestion(e.target.value)}
                 placeholder="Ask a doubt about selected line..."
               />
               <button
                 type="button"
-                className="btn btn-dark btn-sm"
+                className="btn btn-amber btn-sm"
                 disabled={askingDoubt}
                 onClick={() => void handleAskDoubt()}
               >
-                {askingDoubt ? "Checking..." : "Ask Doubt"}
+                {askingDoubt ? "..." : "Ask Doubt"}
               </button>
             </div>
+          </section>
 
-            {doubtResult && (
-              <div className="alert alert-info">
-                <div className="tracker-top" style={{ marginBottom: 4 }}>
-                  <div className="btn-row">
-                    <strong>Line {doubtResult.start_line}–{doubtResult.end_line}</strong>
-                    <span className="badge badge-blue">{doubtResult.topic_tag}</span>
-                  </div>
-                  {sheetRowId && (
-                    <button
-                      type="button"
-                      className="btn btn-soft btn-sm"
-                      disabled={doubtSaved}
-                      onClick={() => void handleSaveDoubtToNote()}
-                    >
-                      {doubtSaved ? "Saved to Note ✓" : "Save to Sheet Note"}
-                    </button>
-                  )}
-                </div>
-                <div>{doubtResult.explanation}</div>
-                <div style={{ marginTop: 4 }}><strong>Tip:</strong> {doubtResult.tip}</div>
+          <section className="ide-pane">
+            <div className="pane-tabs">
+              <div className="segmented">
+                <button
+                  type="button"
+                  className={consoleTab === "input" ? "seg-btn seg-btn-active" : "seg-btn"}
+                  onClick={() => setConsoleTab("input")}
+                >
+                  Testcase
+                </button>
+                <button
+                  type="button"
+                  className={consoleTab === "result" ? "seg-btn seg-btn-active" : "seg-btn"}
+                  onClick={() => setConsoleTab("result")}
+                >
+                  Test Result
+                </button>
+                {dryRunSteps.length > 0 && (
+                  <button
+                    type="button"
+                    className={consoleTab === "dryrun" ? "seg-btn seg-btn-active" : "seg-btn"}
+                    onClick={() => setConsoleTab("dryrun")}
+                  >
+                    Dry Run
+                  </button>
+                )}
+                {approachReview && (
+                  <button
+                    type="button"
+                    className={consoleTab === "review" ? "seg-btn seg-btn-active" : "seg-btn"}
+                    onClick={() => setConsoleTab("review")}
+                  >
+                    Approach Review
+                  </button>
+                )}
               </div>
-            )}
-
-            <div className="segmented" style={{ alignSelf: "flex-start" }}>
-              <button
-                type="button"
-                className={consoleTab === "input" ? "seg-btn seg-btn-active" : "seg-btn"}
-                onClick={() => setConsoleTab("input")}
-              >
-                Test Input
-              </button>
-              <button
-                type="button"
-                className={consoleTab === "result" ? "seg-btn seg-btn-active" : "seg-btn"}
-                onClick={() => setConsoleTab("result")}
-              >
-                Result
-              </button>
-              {dryRunSteps.length > 0 && (
-                <button
-                  type="button"
-                  className={consoleTab === "dryrun" ? "seg-btn seg-btn-active" : "seg-btn"}
-                  onClick={() => setConsoleTab("dryrun")}
-                >
-                  Dry Run
-                </button>
-              )}
-              {approachReview && (
-                <button
-                  type="button"
-                  className={consoleTab === "review" ? "seg-btn seg-btn-active" : "seg-btn"}
-                  onClick={() => setConsoleTab("review")}
-                >
-                  Approach Review
-                </button>
-              )}
             </div>
 
-            {consoleTab === "input" && (
-              <textarea
-                className="textarea"
-                rows={3}
-                value={stdin}
-                onChange={(e) => setStdin(e.target.value)}
-              />
-            )}
-
-            {consoleTab === "result" && (
-              <>
-                {execError && <div className="alert alert-err">{execError}</div>}
-
-                {!execError && !runResult && !submitResult && (
-                  <p className="brand-sub">Click Run or Submit to test your code in the sandbox.</p>
-                )}
-
-                {runResult && (
-                  <div>
+            <div className="console-body">
+              {doubtResult && (
+                <div className="alert alert-info">
+                  <div className="toolbar" style={{ marginBottom: 4 }}>
                     <div className="btn-row">
-                      <span className="badge">{runResult.status_description}</span>
-                      <span className="badge">{runResult.judge0_language_name}</span>
-                      {runResult.time && <span className="badge">{runResult.time}s</span>}
+                      <strong>Line {doubtResult.start_line}–{doubtResult.end_line}</strong>
+                      <span className="badge badge-blue">{doubtResult.topic_tag}</span>
                     </div>
-                    {runResult.compile_output && <pre className="code-pre code-pre-err">{runResult.compile_output}</pre>}
-                    {runResult.stderr && <pre className="code-pre code-pre-err">{runResult.stderr}</pre>}
-                    {runResult.stdout && <pre className="code-pre">{runResult.stdout}</pre>}
-                  </div>
-                )}
-
-                {submitResult && (
-                  <div className={`alert ${submitResult.verdict === "Accepted" ? "alert-ok" : "alert-err"}`}>
-                    <div className="btn-row">
-                      <strong>{submitResult.verdict}</strong>
-                      <span className="badge">{submitResult.passed_count}/{submitResult.total_count} Passed</span>
-                    </div>
-                    {submitResult.failing_input && (
-                      <div style={{ marginTop: 8, fontSize: "0.84rem" }}>
-                        <div><strong>Input:</strong> <code>{submitResult.failing_input}</code></div>
-                        <div><strong>Expected:</strong> <code>{submitResult.expected_output}</code></div>
-                        <div><strong>Actual:</strong> <code>{submitResult.actual_output || "—"}</code></div>
-                      </div>
+                    {sheetRowId && (
+                      <button
+                        type="button"
+                        className="btn btn-soft btn-sm"
+                        disabled={doubtSaved}
+                        onClick={() => void handleSaveDoubtToNote()}
+                      >
+                        {doubtSaved ? "Saved ✓" : "Save to Sheet Note"}
+                      </button>
                     )}
-                    {submitResult.error_output && <pre className="code-pre code-pre-err">{submitResult.error_output}</pre>}
                   </div>
-                )}
-              </>
-            )}
+                  <div>{doubtResult.explanation}</div>
+                  <div style={{ marginTop: 4 }}><strong>Tip:</strong> {doubtResult.tip}</div>
+                </div>
+              )}
 
-            {consoleTab === "dryrun" && activeStep && (
-              <div className="example-card">
-                <div className="tracker-top">
-                  <strong>Step {dryRunIdx + 1} / {dryRunSteps.length}</strong>
-                  <div className="btn-row">
-                    <button type="button" className="btn btn-soft btn-sm" disabled={dryRunIdx === 0} onClick={() => setDryRunIdx((i) => Math.max(0, i - 1))}>Prev</button>
-                    <button type="button" className="btn btn-soft btn-sm" disabled={dryRunIdx >= dryRunSteps.length - 1} onClick={() => setDryRunIdx((i) => Math.min(dryRunSteps.length - 1, i + 1))}>Next</button>
-                    <button type="button" className="btn btn-soft btn-sm" onClick={() => setDryRunIdx(0)}>Reset</button>
+              {consoleTab === "input" && (
+                <textarea
+                  className="textarea"
+                  rows={3}
+                  value={stdin}
+                  onChange={(e) => setStdin(e.target.value)}
+                />
+              )}
+
+              {consoleTab === "result" && (
+                <>
+                  {execError && <div className="alert alert-err">{execError}</div>}
+
+                  {!execError && !runResult && !submitResult && (
+                    <p className="card-subtitle">Run or Submit your code to see test output here.</p>
+                  )}
+
+                  {runResult && (
+                    <div>
+                      <div className="btn-row">
+                        <span className="badge">{runResult.status_description}</span>
+                        <span className="badge">{runResult.judge0_language_name}</span>
+                        {runResult.time && <span className="badge">{runResult.time}s</span>}
+                      </div>
+                      {runResult.compile_output && <pre className="code-pre code-pre-err">{runResult.compile_output}</pre>}
+                      {runResult.stderr && <pre className="code-pre code-pre-err">{runResult.stderr}</pre>}
+                      {runResult.stdout && <pre className="code-pre">{runResult.stdout}</pre>}
+                    </div>
+                  )}
+
+                  {submitResult && (
+                    <div className={`alert ${submitResult.verdict === "Accepted" ? "alert-ok" : "alert-err"}`}>
+                      <div className="btn-row">
+                        <strong style={{ fontSize: "0.96rem" }}>{submitResult.verdict}</strong>
+                        <span className="badge">{submitResult.passed_count}/{submitResult.total_count} Passed</span>
+                      </div>
+                      {submitResult.failing_input && (
+                        <div style={{ marginTop: 8, fontSize: "0.82rem" }}>
+                          <div><strong>Input:</strong> <code>{submitResult.failing_input}</code></div>
+                          <div><strong>Expected:</strong> <code>{submitResult.expected_output}</code></div>
+                          <div><strong>Actual:</strong> <code>{submitResult.actual_output || "—"}</code></div>
+                        </div>
+                      )}
+                      {submitResult.error_output && <pre className="code-pre code-pre-err">{submitResult.error_output}</pre>}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {consoleTab === "dryrun" && activeStep && (
+                <div className="twist-box">
+                  <div className="toolbar">
+                    <strong>Step {dryRunIdx + 1} / {dryRunSteps.length}</strong>
+                    <div className="btn-row">
+                      <button type="button" className="btn btn-soft btn-sm" disabled={dryRunIdx === 0} onClick={() => setDryRunIdx((i) => Math.max(0, i - 1))}>Prev</button>
+                      <button type="button" className="btn btn-soft btn-sm" disabled={dryRunIdx >= dryRunSteps.length - 1} onClick={() => setDryRunIdx((i) => Math.min(dryRunSteps.length - 1, i + 1))}>Next</button>
+                      <button type="button" className="btn btn-soft btn-sm" onClick={() => setDryRunIdx(0)}>Reset</button>
+                    </div>
                   </div>
+                  <div className="btn-row" style={{ marginBottom: 6 }}>
+                    <span className="badge">left: {activeStep.left}</span>
+                    <span className="badge">right: {activeStep.right}</span>
+                    <span className="badge">val/sum: {activeStep.window_sum}</span>
+                    <span className="badge">state: {activeStep.best_len}</span>
+                  </div>
+                  <div style={{ fontSize: "0.86rem" }}>{activeStep.explanation}</div>
                 </div>
-                <div className="btn-row" style={{ marginTop: 6 }}>
-                  <span className="badge">left: {activeStep.left}</span>
-                  <span className="badge">right: {activeStep.right}</span>
-                  <span className="badge">sum: {activeStep.window_sum}</span>
-                  <span className="badge">best: {activeStep.best_len}</span>
-                </div>
-                <div style={{ marginTop: 6 }}>{activeStep.explanation}</div>
-              </div>
-            )}
+              )}
 
-            {consoleTab === "review" && approachReview && (
-              <div className="alert alert-ok">
-                <div className="btn-row" style={{ marginBottom: 6 }}>
-                  <strong>{approachReview.detected_approach}</strong>
-                  <span className="badge">Time: {approachReview.time_complexity}</span>
-                  <span className="badge">Space: {approachReview.space_complexity}</span>
+              {consoleTab === "review" && approachReview && (
+                <div className="alert alert-ok">
+                  <div className="btn-row" style={{ marginBottom: 6 }}>
+                    <strong>{approachReview.detected_approach}</strong>
+                    <span className="badge">Time: {approachReview.time_complexity}</span>
+                    <span className="badge">Space: {approachReview.space_complexity}</span>
+                  </div>
+                  <div>{approachReview.summary}</div>
+                  <div style={{ marginTop: 4 }}><strong>Trade-offs:</strong> {approachReview.tradeoffs}</div>
+                  <div style={{ marginTop: 4 }}><strong>Next:</strong> {approachReview.better_approach}</div>
                 </div>
-                <div>{approachReview.summary}</div>
-                <div style={{ marginTop: 4 }}><strong>Trade-offs:</strong> {approachReview.tradeoffs}</div>
-                <div style={{ marginTop: 4 }}><strong>Next:</strong> {approachReview.better_approach}</div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          </section>
         </div>
       </div>
-    </section>
+    </div>
   );
 }

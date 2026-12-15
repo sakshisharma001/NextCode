@@ -6,6 +6,39 @@ from pydantic import BaseModel, ConfigDict, Field
 RowStatus = Literal["todo", "attempted", "solved"]
 SupportedLanguage = Literal["cpp", "java", "python", "javascript"]
 UiLanguage = Literal["en", "hinglish"]
+UserRole = Literal["student", "teacher"]
+
+
+class SignupRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    email: str = Field(min_length=4, max_length=255)
+    password: str = Field(min_length=6, max_length=128)
+    role: UserRole = "student"
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=4, max_length=255)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class DemoLoginRequest(BaseModel):
+    role: UserRole = "student"
+
+
+class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    email: str
+    role: UserRole
+    created_at: datetime
+
+
+class AuthTokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
 
 
 class SuggestedMapping(BaseModel):
@@ -42,6 +75,7 @@ class SheetRowResponse(BaseModel):
     notes: str
     updated_at: datetime
     matched_problem_slug: str | None = None
+    difficulty: str | None = None
 
 
 class SheetSummaryResponse(BaseModel):

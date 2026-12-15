@@ -1,6 +1,21 @@
 export type RowStatus = "todo" | "attempted" | "solved";
 export type SupportedLanguage = "cpp" | "java" | "python" | "javascript";
 export type UiLanguage = "en" | "hinglish";
+export type UserRole = "student" | "teacher";
+
+export interface AuthUser {
+  id: number;
+  name: string;
+  email: string;
+  role: UserRole;
+  created_at: string;
+}
+
+export interface AuthTokenResponse {
+  access_token: string;
+  token_type: string;
+  user: AuthUser;
+}
 
 export interface SuggestedMapping {
   question: string | null;
@@ -28,6 +43,7 @@ export interface SheetRow {
   notes: string;
   updated_at: string;
   matched_problem_slug?: string | null;
+  difficulty?: string | null;
 }
 
 export interface SheetSummary {

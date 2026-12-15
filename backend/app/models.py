@@ -12,12 +12,31 @@ class Base(DeclarativeBase):
     """Base class for all SQLAlchemy ORM models."""
 
 
+class User(Base):
+    """Represents a registered Student or Teacher user account."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[str] = mapped_column(String(32), default="student", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+
 class Sheet(Base):
     """Represents an uploaded and column-mapped practice sheet."""
 
     __tablename__ = "sheets"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    is_assigned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     file_type: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -58,12 +77,17 @@ class SheetRow(Base):
 
 
 class CodeDraft(Base):
-    """Stores per-problem, per-language editor code drafts across refreshes."""
+    """Stores per-user, per-problem, per-language editor code drafts."""
 
     __tablename__ = "code_drafts"
-    __table_args__ = (UniqueConstraint("problem_slug", "language", name="uq_draft_problem_lang"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "problem_slug", "language", name="uq_user_draft_problem_lang"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     problem_slug: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     language: Mapped[str] = mapped_column(String(32), nullable=False)
     code: Mapped[str] = mapped_column(Text, nullable=False)
@@ -78,6 +102,9 @@ class Submission(Base):
     __tablename__ = "submissions"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     problem_slug: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     language: Mapped[str] = mapped_column(String(32), nullable=False)
     source_code: Mapped[str] = mapped_column(Text, nullable=False)
@@ -99,6 +126,9 @@ class TwistAttempt(Base):
     __tablename__ = "twist_attempts"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     student_name: Mapped[str] = mapped_column(String(120), default="Sakshi (You)", nullable=False)
     problem_slug: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     base_solved: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

@@ -11,8 +11,26 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def init_db() -> None:
-    """Create database tables if they do not already exist."""
+    """Create missing tables and idempotently sync additive columns on PostgreSQL."""
     Base.metadata.create_all(bind=engine)
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            for table in ("sheets", "code_drafts", "submissions", "twist_attempts"):
+                conn.execute(
+                    text(
+                        f"ALTER TABLE {table} "
+                        f"ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) ON DELETE CASCADE"
+                    )
+                )
+            conn.execute(
+                text(
+                    "ALTER TABLE sheets "
+                    "ADD COLUMN IF NOT EXISTS is_assigned BOOLEAN NOT NULL DEFAULT FALSE"
+                )
+            )
+            conn.execute(
+                text("ALTER TABLE code_drafts DROP CONSTRAINT IF EXISTS uq_draft_problem_lang")
+            )
 
 
 def get_db() -> Generator[Session, None, None]:

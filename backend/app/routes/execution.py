@@ -1,13 +1,13 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.data.problem_bank import get_problem
 from app.db import get_db
-from app.models import SheetRow, Submission, TwistAttempt
+from app.models import Sheet, SheetRow, Submission, TwistAttempt, User
 from app.schemas import (
     ExecutionRunRequest,
     ExecutionRunResponse,
@@ -16,6 +16,7 @@ from app.schemas import (
     SubmissionResponse,
     SupportedLanguage,
 )
+from app.services.auth_service import get_current_user
 from app.services.code_wrappers import WrapperError, wrap_user_code
 from app.services.judge0_client import (
     Judge0ExecutionError,
@@ -45,7 +46,10 @@ def get_runner_languages() -> LanguagesStatusResponse:
 
 
 @router.post("/run", response_model=ExecutionRunResponse)
-def run_code(payload: ExecutionRunRequest) -> ExecutionRunResponse:
+def run_code(
+    payload: ExecutionRunRequest,
+    _: User = Depends(get_current_user),
+) -> ExecutionRunResponse:
     """Execute user code in the separate Judge0 sandbox (never inside the API process)."""
     code_to_run = payload.source_code
     if payload.problem_slug:
@@ -70,6 +74,7 @@ def run_code(payload: ExecutionRunRequest) -> ExecutionRunResponse:
 def submit_code(
     payload: ExecutionSubmitRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> SubmissionResponse:
     """Grade user code across all verified test cases on Judge0 and record submission."""
     problem = get_problem(payload.problem_slug)
@@ -122,6 +127,7 @@ def submit_code(
 
     now = datetime.now(timezone.utc)
     submission = Submission(
+        user_id=current_user.id,
         problem_slug=payload.problem_slug,
         language=payload.language,
         source_code=payload.source_code,
@@ -141,14 +147,15 @@ def submit_code(
         if verdict == "Accepted":
             attempt = db.scalar(
                 select(TwistAttempt).where(
-                    TwistAttempt.student_name == "Sakshi (You)",
+                    TwistAttempt.user_id == current_user.id,
                     TwistAttempt.problem_slug == payload.problem_slug,
                 )
             )
             if attempt is None:
                 db.add(
                     TwistAttempt(
-                        student_name="Sakshi (You)",
+                        user_id=current_user.id,
+                        student_name=current_user.name,
                         problem_slug=payload.problem_slug,
                         base_solved=True,
                     )
@@ -156,8 +163,18 @@ def submit_code(
             else:
                 attempt.base_solved = True
 
-        # Auto-sync matching sheet rows so the tracker progress updates immediately.
-        sheet_rows = db.scalars(select(SheetRow)).all()
+        # Auto-sync matching sheet rows for this user's or assigned sheets.
+        sheet_rows = db.scalars(
+            select(SheetRow)
+            .join(Sheet, SheetRow.sheet_id == Sheet.id)
+            .where(
+                or_(
+                    Sheet.user_id == current_user.id,
+                    Sheet.is_assigned.is_(True),
+                    Sheet.user_id.is_(None),
+                )
+            )
+        ).all()
         for s_row in sheet_rows:
             if match_problem_slug(s_row.question, s_row.link) == payload.problem_slug:
                 if verdict == "Accepted":
@@ -191,12 +208,16 @@ def submit_code(
 def list_submissions(
     problem_slug: str,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> list[SubmissionResponse]:
-    """Return recent submissions for a verified problem ordered newest first."""
+    """Return recent submissions for the authenticated user on a verified problem."""
     try:
         rows = db.scalars(
             select(Submission)
-            .where(Submission.problem_slug == problem_slug)
+            .where(
+                Submission.problem_slug == problem_slug,
+                Submission.user_id == current_user.id,
+            )
             .order_by(Submission.created_at.desc(), Submission.id.desc())
             .limit(20)
         ).all()

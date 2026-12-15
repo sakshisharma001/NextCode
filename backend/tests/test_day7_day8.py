@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.data.problem_bank import get_problem
-from app.models import Base, Sheet, SheetRow
+from app.models import Base, Sheet, SheetRow, User
 from app.routes.execution import list_submissions, submit_code
 from app.schemas import ExecutionRunResponse, ExecutionSubmitRequest
 from app.services.code_wrappers import wrap_user_code
@@ -53,6 +53,10 @@ class Day7AndDay8Tests(unittest.TestCase):
         Base.metadata.create_all(bind=self.engine)
         self.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
         self.db: Session = self.SessionLocal()
+        self.user = User(name="Sakshi", email="sakshi@test.dev", password_hash="x", role="student")
+        self.db.add(self.user)
+        self.db.commit()
+        self.db.refresh(self.user)
 
     def tearDown(self) -> None:
         self.db.close()
@@ -105,6 +109,7 @@ class Day7AndDay8Tests(unittest.TestCase):
 
     def test_submit_accepted_and_history_saved(self) -> None:
         sheet = Sheet(
+            user_id=self.user.id,
             title="Test",
             filename="t.csv",
             file_type="csv",
@@ -148,6 +153,7 @@ class Day7AndDay8Tests(unittest.TestCase):
                     source_code=PYTHON_OPTIMAL,
                 ),
                 db=self.db,
+                current_user=self.user,
             )
 
         self.assertEqual(res.verdict, "Accepted")
@@ -158,7 +164,7 @@ class Day7AndDay8Tests(unittest.TestCase):
         self.db.refresh(sheet.rows[0])
         self.assertEqual(sheet.rows[0].status, "solved")
 
-        history = list_submissions("minimum-size-subarray-sum", db=self.db)
+        history = list_submissions("minimum-size-subarray-sum", db=self.db, current_user=self.user)
         self.assertEqual(len(history), 1)
         self.assertEqual(history[0].verdict, "Accepted")
 
@@ -183,6 +189,7 @@ class Day7AndDay8Tests(unittest.TestCase):
                     source_code="class Solution {};",
                 ),
                 db=self.db,
+                current_user=self.user,
             )
         self.assertEqual(wa.verdict, "Wrong Answer")
         self.assertEqual(wa.passed_count, 0)
@@ -214,6 +221,7 @@ class Day7AndDay8Tests(unittest.TestCase):
                         source_code="class Solution {}",
                     ),
                     db=self.db,
+                    current_user=self.user,
                 )
             self.assertEqual(err_res.verdict, expected_verdict)
 

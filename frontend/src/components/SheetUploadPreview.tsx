@@ -1,4 +1,5 @@
 import { ChangeEvent, FormEvent, useRef, useState } from "react";
+import { apiFetch } from "../lib/api";
 import type { SheetDetail, SheetPreviewResponse } from "../types/sheet";
 
 interface SheetUploadPreviewProps {
@@ -28,7 +29,7 @@ export function SheetUploadPreview({ onImported, onCancel }: SheetUploadPreviewP
       const formData = new FormData();
       formData.append("file", file);
 
-      const response = await fetch("/api/sheets/preview", {
+      const response = await apiFetch("/api/sheets/preview", {
         method: "POST",
         body: formData,
       });
@@ -55,9 +56,7 @@ export function SheetUploadPreview({ onImported, onCancel }: SheetUploadPreviewP
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file) {
-      void uploadAndPreviewFile(file);
-    }
+    if (file) void uploadAndPreviewFile(file);
   };
 
   const handleImport = async (event: FormEvent) => {
@@ -78,7 +77,7 @@ export function SheetUploadPreview({ onImported, onCancel }: SheetUploadPreviewP
       if (linkCol) formData.append("link_col", linkCol);
       if (sheetTitle.trim()) formData.append("title", sheetTitle.trim());
 
-      const response = await fetch("/api/sheets/import", {
+      const response = await apiFetch("/api/sheets/import", {
         method: "POST",
         body: formData,
       });
@@ -101,7 +100,7 @@ export function SheetUploadPreview({ onImported, onCancel }: SheetUploadPreviewP
     setImporting(true);
     setError(null);
     try {
-      const response = await fetch("/api/sheets/demo-import", { method: "POST" });
+      const response = await apiFetch("/api/sheets/demo-import", { method: "POST" });
       const payload = (await response.json()) as SheetDetail & { detail?: string };
       if (!response.ok) {
         setError(payload.detail ?? `Demo load failed (HTTP ${response.status}).`);
@@ -127,15 +126,15 @@ export function SheetUploadPreview({ onImported, onCancel }: SheetUploadPreviewP
   };
 
   return (
-    <section className="apple-card centered-card">
-      <div className="tracker-top">
+    <section className="lc-card centered-card">
+      <div className="toolbar" style={{ marginBottom: 0 }}>
         <div>
           <h2 className="card-title">Import Practice Sheet</h2>
-          <p className="card-subtitle">Start with a 1-click demo sheet or upload your own Excel / CSV.</p>
+          <p className="card-subtitle">Load the 7-problem demo sheet in 1 click or upload your own Excel / CSV.</p>
         </div>
         {onCancel && (
           <button type="button" className="btn btn-soft btn-sm" onClick={onCancel}>
-            Back to Sheet
+            ← Back to Problems
           </button>
         )}
       </div>
@@ -152,31 +151,31 @@ export function SheetUploadPreview({ onImported, onCancel }: SheetUploadPreviewP
         <div className="btn-row">
           <button
             type="button"
-            className="btn btn-blue"
+            className="btn btn-amber"
             disabled={uploading || importing}
             onClick={() => void handleDemoImport()}
           >
-            {importing && !preview ? "Loading Demo..." : "Load Demo Sheet (1-Click)"}
+            {importing && !preview ? "Loading Demo..." : "⚡ Load Demo Sheet (1-Click)"}
           </button>
 
           <button
             type="button"
-            className="btn btn-outline"
+            className="btn btn-soft"
             disabled={uploading || importing}
             onClick={() => fileInputRef.current?.click()}
           >
-            {uploading ? "Reading File..." : "Choose .xlsx / .csv"}
+            {uploading ? "Parsing..." : "Upload .xlsx / .csv"}
           </button>
 
           {preview && (
-            <button type="button" className="btn btn-soft btn-sm" onClick={handleReset}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={handleReset}>
               Clear
             </button>
           )}
         </div>
 
-        <span className="brand-sub">
-          {selectedFile ? `Selected: ${selectedFile.name}` : "Supports Striver, NeetCode, or custom college sheets"}
+        <span className="card-subtitle">
+          {selectedFile ? `Selected: ${selectedFile.name}` : "Preserves your exact sheet order and topic grouping"}
         </span>
       </div>
 
@@ -187,11 +186,11 @@ export function SheetUploadPreview({ onImported, onCancel }: SheetUploadPreviewP
       )}
 
       {preview && (
-        <div style={{ marginTop: 20 }}>
+        <div style={{ marginTop: 18 }}>
           <div className="btn-row" style={{ marginBottom: 10 }}>
-            <span className="badge badge-blue">{preview.file_type.toUpperCase()}</span>
-            <span className="badge">{preview.total_rows} Questions</span>
-            <span className="badge">Showing First {preview.preview_rows.length}</span>
+            <span className="badge badge-amber">{preview.file_type.toUpperCase()}</span>
+            <span className="badge">{preview.total_rows} Rows</span>
+            <span className="badge">Preview: {preview.preview_rows.length}</span>
           </div>
 
           {preview.preview_rows.length > 0 && (
@@ -220,16 +219,11 @@ export function SheetUploadPreview({ onImported, onCancel }: SheetUploadPreviewP
           )}
 
           <form className="mapping-box" onSubmit={(e) => void handleImport(e)}>
-            <strong style={{ fontSize: "0.92rem" }}>Confirm Columns</strong>
+            <strong style={{ fontSize: "0.88rem" }}>Map Columns</strong>
             <div className="mapping-grid">
               <label className="field">
-                <span>Sheet Name</span>
-                <input
-                  className="input"
-                  type="text"
-                  value={sheetTitle}
-                  onChange={(e) => setSheetTitle(e.target.value)}
-                />
+                <span>Sheet Title</span>
+                <input className="input" type="text" value={sheetTitle} onChange={(e) => setSheetTitle(e.target.value)} />
               </label>
 
               <label className="field">
@@ -262,9 +256,9 @@ export function SheetUploadPreview({ onImported, onCancel }: SheetUploadPreviewP
               </label>
             </div>
 
-            <div className="btn-row" style={{ marginTop: 14 }}>
-              <button type="submit" className="btn btn-blue" disabled={importing || !questionCol}>
-                {importing ? "Saving..." : "Save & Open Workspace"}
+            <div className="btn-row" style={{ marginTop: 12 }}>
+              <button type="submit" className="btn btn-green" disabled={importing || !questionCol}>
+                {importing ? "Saving..." : "Save & Open Problemset"}
               </button>
             </div>
           </form>

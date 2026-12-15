@@ -6,7 +6,7 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
   return (
     <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="How NextCode Works">
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="tracker-top">
+        <div className="toolbar" style={{ marginBottom: 8 }}>
           <div>
             <h2 className="card-title">How NextCode Works</h2>
             <p className="card-subtitle">4 simple steps to practice any DSA sheet without memorizing.</p>

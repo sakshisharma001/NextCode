@@ -5,7 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.models import Base, TwistAttempt
+from app.models import Base, TwistAttempt, User
 from app.routes.learning import (
     check_twist1_pattern,
     get_next_revision_task,
@@ -31,6 +31,12 @@ class Day11AndDay12Tests(unittest.TestCase):
         Base.metadata.create_all(bind=self.engine)
         self.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
         self.db: Session = self.SessionLocal()
+        self.student = User(name="Sakshi (You)", email="sakshi@test.dev", password_hash="x", role="student")
+        self.teacher = User(name="Prof. Sharma", email="teacher@test.dev", password_hash="x", role="teacher")
+        self.db.add_all([self.student, self.teacher])
+        self.db.commit()
+        self.db.refresh(self.student)
+        self.db.refresh(self.teacher)
 
     def tearDown(self) -> None:
         self.db.close()
@@ -38,25 +44,26 @@ class Day11AndDay12Tests(unittest.TestCase):
         self.engine.dispose()
 
     def test_twist1_break_my_code_and_revision_progression(self) -> None:
-        spec = get_twist_spec("minimum-size-subarray-sum", db=self.db)
+        spec = get_twist_spec("minimum-size-subarray-sum", db=self.db, current_user=self.student)
         self.assertEqual(spec.twist2_default_counterexample_target, 4)
         self.assertEqual(spec.twist2_default_counterexample_nums, [-2, 5])
 
         # Stage 0: Base not solved yet
-        rev0 = get_next_revision_task("minimum-size-subarray-sum", db=self.db)
+        rev0 = get_next_revision_task("minimum-size-subarray-sum", db=self.db, current_user=self.student)
         self.assertIn("Base Problem", rev0.headline)
 
         # Mark base solved
         self.db.add(
             TwistAttempt(
-                student_name="Sakshi (You)",
+                user_id=self.student.id,
+                student_name=self.student.name,
                 problem_slug="minimum-size-subarray-sum",
                 base_solved=True,
             )
         )
         self.db.commit()
 
-        rev1 = get_next_revision_task("minimum-size-subarray-sum", db=self.db)
+        rev1 = get_next_revision_task("minimum-size-subarray-sum", db=self.db, current_user=self.student)
         self.assertIn("Twist 1", rev1.headline)
 
         # Wrong Twist 1 guess
@@ -64,6 +71,7 @@ class Day11AndDay12Tests(unittest.TestCase):
             "minimum-size-subarray-sum",
             Twist1CheckRequest(selected_pattern="Breadth-First Search (BFS)", ui_lang="en"),
             db=self.db,
+            current_user=self.student,
         )
         self.assertFalse(bad_t1.passed)
 
@@ -72,10 +80,11 @@ class Day11AndDay12Tests(unittest.TestCase):
             "minimum-size-subarray-sum",
             Twist1CheckRequest(selected_pattern="Sliding Window (Two Pointers)", ui_lang="hinglish"),
             db=self.db,
+            current_user=self.student,
         )
         self.assertTrue(ok_t1.passed)
 
-        rev2 = get_next_revision_task("minimum-size-subarray-sum", db=self.db)
+        rev2 = get_next_revision_task("minimum-size-subarray-sum", db=self.db, current_user=self.student)
         self.assertIn("Twist 2", rev2.headline)
 
         # Run Break My Code on target=4, nums=[-2, 5] (old algo returns 0, true answer is 1)
@@ -103,12 +112,13 @@ class Day11AndDay12Tests(unittest.TestCase):
                     ui_lang="hinglish",
                 ),
                 db=self.db,
+                current_user=self.student,
             )
         self.assertTrue(t2.broken)
         self.assertEqual(t2.old_algo_output, "0")
         self.assertEqual(t2.true_optimal_output, "1")
 
-        rev3 = get_next_revision_task("minimum-size-subarray-sum", db=self.db)
+        rev3 = get_next_revision_task("minimum-size-subarray-sum", db=self.db, current_user=self.student)
         self.assertIn("Next Sheet Topic", rev3.headline)
 
     def test_two_sum_and_binary_search_break_my_code(self) -> None:
@@ -136,6 +146,7 @@ class Day11AndDay12Tests(unittest.TestCase):
                     ui_lang="en",
                 ),
                 db=self.db,
+                current_user=self.student,
             )
         self.assertTrue(ts_break.broken)
         self.assertEqual(ts_break.old_algo_output, "0 0")
@@ -165,13 +176,14 @@ class Day11AndDay12Tests(unittest.TestCase):
                     ui_lang="en",
                 ),
                 db=self.db,
+                current_user=self.student,
             )
         self.assertTrue(bs_break.broken)
         self.assertEqual(bs_break.old_algo_output, "-1")
         self.assertEqual(bs_break.true_optimal_output, "3")
 
     def test_teacher_demo_seed_and_weakest_concept_aggregation(self) -> None:
-        seeded = seed_teacher_demo_class(db=self.db)
+        seeded = seed_teacher_demo_class(db=self.db, current_user=self.teacher)
         self.assertEqual(seeded.total_students, 3)
         self.assertEqual(seeded.base_solved_count, 3)
         self.assertEqual(seeded.twist1_passed_count, 2)
@@ -179,9 +191,9 @@ class Day11AndDay12Tests(unittest.TestCase):
         self.assertIn("Twist 2", seeded.weakest_concept)
 
         # Idempotent re-seed does not duplicate peer rows
-        insights = seed_teacher_demo_class(db=self.db)
+        insights = seed_teacher_demo_class(db=self.db, current_user=self.teacher)
         self.assertEqual(insights.total_students, 3)
-        fetched = get_teacher_insights(db=self.db)
+        fetched = get_teacher_insights(db=self.db, current_user=self.teacher)
         self.assertEqual(len(fetched.students), 3)
 
 

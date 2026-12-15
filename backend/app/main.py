@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
 from app.db import check_db_connection, init_db
+from app.routes.auth import router as auth_router
 from app.routes.execution import router as execution_router
 from app.routes.learning import router as learning_router
 from app.routes.problems import router as problems_router
@@ -34,6 +35,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router)
 app.include_router(sheets_router)
 app.include_router(problems_router)
 app.include_router(execution_router)

@@ -8,7 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.models import Base
+from app.models import Base, User
 from app.routes.sheets import import_sheet, preview_sheet, update_sheet_row
 from app.schemas import SheetRowUpdateRequest
 
@@ -35,6 +35,10 @@ class Milestone1EdgeCaseTests(unittest.TestCase):
         Base.metadata.create_all(bind=self.engine)
         self.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
         self.db: Session = self.SessionLocal()
+        self.user = User(name="Sakshi", email="sakshi@test.dev", password_hash="x", role="student")
+        self.db.add(self.user)
+        self.db.commit()
+        self.db.refresh(self.user)
 
     def tearDown(self) -> None:
         self.db.close()
@@ -52,7 +56,7 @@ class Milestone1EdgeCaseTests(unittest.TestCase):
                 ["Arrays", "Two Sum", "", "Easy", ""],
             ],
         )
-        preview = asyncio.run(preview_sheet(file=upload))
+        preview = asyncio.run(preview_sheet(file=upload, _=self.user))
         self.assertEqual(preview.headers, ["Topic", "Question", "Column 3", "Topic (2)", "Extra"])
         self.assertEqual(preview.total_rows, 2)
 
@@ -65,6 +69,7 @@ class Milestone1EdgeCaseTests(unittest.TestCase):
                 link_col=None,
                 title="Messy Sheet",
                 db=self.db,
+                current_user=self.user,
             )
         )
         self.assertEqual(len(imported.rows), 2)
@@ -87,6 +92,7 @@ class Milestone1EdgeCaseTests(unittest.TestCase):
                 link_col="Link",
                 title=None,
                 db=self.db,
+                current_user=self.user,
             )
         )
         self.assertEqual(len(imported.rows), 3)
@@ -98,6 +104,7 @@ class Milestone1EdgeCaseTests(unittest.TestCase):
             row_id=imported.rows[0].id,
             payload=SheetRowUpdateRequest(status="attempted", notes="First copy note"),
             db=self.db,
+            current_user=self.user,
         )
         self.assertEqual(updated.notes, "First copy note")
         self.assertEqual(imported.rows[1].notes, "")
@@ -110,7 +117,7 @@ class Milestone1EdgeCaseTests(unittest.TestCase):
         ).encode("utf-8")
         upload = UploadFile(filename="excel_semicolon.csv", file=io.BytesIO(csv_data))
 
-        preview = asyncio.run(preview_sheet(file=upload))
+        preview = asyncio.run(preview_sheet(file=upload, _=self.user))
         self.assertEqual(preview.headers, ["Topic", "Question", "Link"])
         self.assertEqual(preview.preview_rows[0][1], "Minimum Size Subarray Sum")
 
@@ -118,7 +125,7 @@ class Milestone1EdgeCaseTests(unittest.TestCase):
         csv_data = "Topic,Question,Link\nArrays,,https://example.com\n".encode("utf-8")
         upload = UploadFile(filename="no_questions.csv", file=io.BytesIO(csv_data))
 
-        preview = asyncio.run(preview_sheet(file=upload))
+        preview = asyncio.run(preview_sheet(file=upload, _=self.user))
         self.assertEqual(preview.total_rows, 1)
 
         upload.file.seek(0)
@@ -131,6 +138,7 @@ class Milestone1EdgeCaseTests(unittest.TestCase):
                     link_col="Link",
                     title=None,
                     db=self.db,
+                    current_user=self.user,
                 )
             )
         self.assertEqual(ctx.exception.status_code, 400)
@@ -149,6 +157,7 @@ class Milestone1EdgeCaseTests(unittest.TestCase):
                 link_col="Link",
                 title=None,
                 db=self.db,
+                current_user=self.user,
             )
         )
         self.assertEqual(len(imported.rows[0].question), 500)
@@ -156,7 +165,7 @@ class Milestone1EdgeCaseTests(unittest.TestCase):
 
         corrupt = UploadFile(filename="corrupt.xlsx", file=io.BytesIO(b"corrupt-bytes"))
         with self.assertRaises(HTTPException) as ctx:
-            asyncio.run(preview_sheet(file=corrupt))
+            asyncio.run(preview_sheet(file=corrupt, _=self.user))
         self.assertEqual(ctx.exception.status_code, 400)
 
 

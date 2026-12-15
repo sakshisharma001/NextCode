@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.data.problem_bank import get_problem
 from app.db import get_db
-from app.models import Sheet, Submission, TwistAttempt
+from app.models import Sheet, Submission, TwistAttempt, User
 from app.schemas import (
     RevisionTaskResponse,
     StudentMasteryRow,
@@ -16,6 +16,7 @@ from app.schemas import (
     Twist2BreakResponse,
     TwistSpecResponse,
 )
+from app.services.auth_service import get_current_user, require_teacher
 from app.services.code_wrappers import wrap_user_code
 from app.services.judge0_client import (
     Judge0ExecutionError,
@@ -56,15 +57,19 @@ def _true_min_subarray_len_with_negatives(target: int, nums: list[int]) -> int:
     return 0 if best > n else best
 
 
-def _get_or_create_attempt(db: Session, slug: str, student_name: str = DEFAULT_STUDENT) -> TwistAttempt:
+def _get_or_create_attempt(db: Session, slug: str, user: User) -> TwistAttempt:
     attempt = db.scalar(
         select(TwistAttempt).where(
-            TwistAttempt.student_name == student_name,
+            TwistAttempt.user_id == user.id,
             TwistAttempt.problem_slug == slug,
         )
     )
     if attempt is None:
-        attempt = TwistAttempt(student_name=student_name, problem_slug=slug)
+        attempt = TwistAttempt(
+            user_id=user.id,
+            student_name=user.name,
+            problem_slug=slug,
+        )
         db.add(attempt)
         db.commit()
         db.refresh(attempt)
@@ -72,7 +77,11 @@ def _get_or_create_attempt(db: Session, slug: str, student_name: str = DEFAULT_S
 
 
 @router.get("/twists/{slug}", response_model=TwistSpecResponse)
-def get_twist_spec(slug: str, db: Session = Depends(get_db)) -> TwistSpecResponse:
+def get_twist_spec(
+    slug: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> TwistSpecResponse:
     """Return both Interview Twists and current student progress for a problem."""
     if get_problem(slug) is None:
         raise HTTPException(status_code=404, detail="Interview twists not found for this problem.")
@@ -84,7 +93,7 @@ def get_twist_spec(slug: str, db: Session = Depends(get_db)) -> TwistSpecRespons
     try:
         attempt = db.scalar(
             select(TwistAttempt).where(
-                TwistAttempt.student_name == DEFAULT_STUDENT,
+                TwistAttempt.user_id == current_user.id,
                 TwistAttempt.problem_slug == slug,
             )
         )
@@ -186,6 +195,7 @@ def check_twist1_pattern(
     slug: str,
     payload: Twist1CheckRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> Twist1CheckResponse:
     """Verify untagged pattern recognition for Twist 1."""
     expected_patterns = {
@@ -202,7 +212,7 @@ def check_twist1_pattern(
 
     passed = payload.selected_pattern == expected_patterns[slug]
     try:
-        attempt = _get_or_create_attempt(db, slug)
+        attempt = _get_or_create_attempt(db, slug, current_user)
         attempt.twist1_pattern_guess = payload.selected_pattern
         if passed:
             attempt.twist1_passed = True
@@ -290,6 +300,7 @@ def run_break_my_code(
     slug: str,
     payload: Twist2BreakRequest,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> Twist2BreakResponse:
     """Run counterexample on Judge0 against old algorithm vs true changed-condition answer."""
     supported_break = {
@@ -336,7 +347,7 @@ def run_break_my_code(
     adapted = broken and payload.prediction == "no"
 
     try:
-        attempt = _get_or_create_attempt(db, slug)
+        attempt = _get_or_create_attempt(db, slug, current_user)
         attempt.twist2_prediction = payload.prediction
         attempt.twist2_reason = payload.reason
         attempt.twist2_counterexample = f"target={payload.target}, nums={payload.nums}"[:255]
@@ -368,7 +379,11 @@ def run_break_my_code(
 
 
 @router.get("/revision/{slug}", response_model=RevisionTaskResponse)
-def get_next_revision_task(slug: str, db: Session = Depends(get_db)) -> RevisionTaskResponse:
+def get_next_revision_task(
+    slug: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RevisionTaskResponse:
     """Compute rule-based next revision task from attempts, WA count, and twist mastery."""
     base_solved = False
     twist1_passed = False
@@ -378,7 +393,7 @@ def get_next_revision_task(slug: str, db: Session = Depends(get_db)) -> Revision
     try:
         attempt = db.scalar(
             select(TwistAttempt).where(
-                TwistAttempt.student_name == DEFAULT_STUDENT,
+                TwistAttempt.user_id == current_user.id,
                 TwistAttempt.problem_slug == slug,
             )
         )
@@ -389,6 +404,7 @@ def get_next_revision_task(slug: str, db: Session = Depends(get_db)) -> Revision
 
         wa_count = db.scalar(
             select(func.count(Submission.id)).where(
+                Submission.user_id == current_user.id,
                 Submission.problem_slug == slug,
                 Submission.verdict != "Accepted",
             )
@@ -433,7 +449,10 @@ def get_next_revision_task(slug: str, db: Session = Depends(get_db)) -> Revision
 
 
 @router.post("/teacher/seed-demo", response_model=TeacherInsightsResponse)
-def seed_teacher_demo_class(db: Session = Depends(get_db)) -> TeacherInsightsResponse:
+def seed_teacher_demo_class(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_teacher),
+) -> TeacherInsightsResponse:
     """Seed realistic peer student rows alongside live student progress for Teacher Demo."""
     peers = [
         ("Aarav Mehta", True, True, False, "no", "Negatives break shrink", "target=4, nums=[-2, 5]"),
@@ -470,11 +489,14 @@ def seed_teacher_demo_class(db: Session = Depends(get_db)) -> TeacherInsightsRes
             detail="Database is unavailable. Please ensure PostgreSQL is running.",
         ) from exc
 
-    return get_teacher_insights(db=db)
+    return get_teacher_insights(db=db, current_user=current_user)
 
 
 @router.get("/teacher/insights", response_model=TeacherInsightsResponse)
-def get_teacher_insights(db: Session = Depends(get_db)) -> TeacherInsightsResponse:
+def get_teacher_insights(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_teacher),
+) -> TeacherInsightsResponse:
     """Aggregate class-level mastery across Base, Twist 1, and Twist 2."""
     slug = "minimum-size-subarray-sum"
     assigned_sheet_title: str | None = None

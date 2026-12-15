@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiFetch } from "../lib/api";
 import type { TeacherInsights } from "../types/sheet";
 
 export function TeacherDashboard() {
@@ -11,7 +12,7 @@ export function TeacherDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/learning/teacher/insights");
+      const res = await apiFetch("/api/learning/teacher/insights");
       if (!res.ok) {
         setError(`Failed to load teacher insights (HTTP ${res.status})`);
         return;
@@ -32,7 +33,7 @@ export function TeacherDashboard() {
     setSeeding(true);
     setError(null);
     try {
-      const res = await fetch("/api/learning/teacher/seed-demo", { method: "POST" });
+      const res = await apiFetch("/api/learning/teacher/seed-demo", { method: "POST" });
       if (!res.ok) {
         const err = (await res.json()) as { detail?: string };
         setError(err.detail ?? `Seed failed (HTTP ${res.status})`);
@@ -48,15 +49,15 @@ export function TeacherDashboard() {
 
   if (loading) {
     return (
-      <section className="apple-card">
+      <section className="lc-card">
         <p className="card-subtitle">Loading class analytics...</p>
       </section>
     );
   }
 
   return (
-    <section className="apple-card">
-      <div className="tracker-top">
+    <section className="lc-card">
+      <div className="toolbar" style={{ marginBottom: 0 }}>
         <div>
           <h2 className="card-title">Teacher Concept Insights</h2>
           <p className="card-subtitle">
@@ -69,7 +70,7 @@ export function TeacherDashboard() {
           <button type="button" className="btn btn-soft btn-sm" disabled={seeding} onClick={() => void handleSeedDemo()}>
             {seeding ? "Loading..." : "Load Demo Class"}
           </button>
-          <button type="button" className="btn btn-blue btn-sm" onClick={() => void loadInsights()}>
+          <button type="button" className="btn btn-amber btn-sm" onClick={() => void loadInsights()}>
             Refresh
           </button>
         </div>
@@ -104,7 +105,7 @@ export function TeacherDashboard() {
 
           {insights.students.length === 0 ? (
             <p className="card-subtitle" style={{ marginTop: 16 }}>
-              No attempts recorded yet. Click Load Demo Class or solve a problem in Practice mode.
+              No attempts recorded yet. Click Load Demo Class or solve a problem first.
             </p>
           ) : (
             <div className="table-shell" style={{ marginTop: 16 }}>

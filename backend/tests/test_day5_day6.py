@@ -8,7 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.models import Base
+from app.models import Base, User
 from app.routes.execution import get_runner_languages, run_code
 from app.routes.problems import get_problem_detail, save_code_draft
 from app.schemas import DraftSaveRequest, ExecutionRunRequest
@@ -25,6 +25,10 @@ class Day5AndDay6Tests(unittest.TestCase):
         Base.metadata.create_all(bind=self.engine)
         self.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
         self.db: Session = self.SessionLocal()
+        self.user = User(name="Sakshi", email="sakshi@test.dev", password_hash="x", role="student")
+        self.db.add(self.user)
+        self.db.commit()
+        self.db.refresh(self.user)
 
     def tearDown(self) -> None:
         self.db.close()
@@ -54,17 +58,23 @@ class Day5AndDay6Tests(unittest.TestCase):
             language="python",
             payload=DraftSaveRequest(code="print('python draft')"),
             db=self.db,
+            current_user=self.user,
         )
         save_code_draft(
             slug="minimum-size-subarray-sum",
             language="cpp",
             payload=DraftSaveRequest(code="// cpp draft"),
             db=self.db,
+            current_user=self.user,
         )
 
         fresh_db = self.SessionLocal()
         try:
-            detail = get_problem_detail(slug="minimum-size-subarray-sum", db=fresh_db)
+            detail = get_problem_detail(
+                slug="minimum-size-subarray-sum",
+                db=fresh_db,
+                current_user=self.user,
+            )
             self.assertEqual(detail.drafts["python"], "print('python draft')")
             self.assertEqual(detail.drafts["cpp"], "// cpp draft")
             self.assertIn("class Solution", detail.drafts["java"])
@@ -87,7 +97,8 @@ class Day5AndDay6Tests(unittest.TestCase):
                         language="python",
                         source_code="print(42)",
                         stdin="",
-                    )
+                    ),
+                    _=self.user,
                 )
             self.assertEqual(ctx.exception.status_code, 503)
 
@@ -130,7 +141,8 @@ class Day5AndDay6Tests(unittest.TestCase):
                     language="python",
                     source_code="print(2)",
                     stdin="7\n",
-                )
+                ),
+                _=self.user,
             )
             self.assertEqual(result.judge0_language_id, 71)
             self.assertEqual(result.status_description, "Accepted")
