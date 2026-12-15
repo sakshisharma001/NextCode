@@ -7,11 +7,22 @@ from app.data.problem_bank import get_problem
 from app.db import get_db
 from app.models import CodeDraft
 from app.schemas import (
+    ApproachReviewRequest,
+    ApproachReviewResponse,
     DraftResponse,
     DraftSaveRequest,
+    DryRunRequest,
+    DryRunResponse,
+    LineDoubtRequest,
+    LineDoubtResponse,
     ProblemDetailResponse,
     ProblemExampleResponse,
     SupportedLanguage,
+)
+from app.services.feedback_engine import (
+    analyze_accepted_submission,
+    answer_line_doubt,
+    get_dry_run_steps,
 )
 
 router = APIRouter(prefix="/problems", tags=["problems"])
@@ -87,4 +98,44 @@ def save_code_draft(
         language=language,
         code=draft.code,
         updated_at=draft.updated_at,
+    )
+
+
+@router.post("/{slug}/dry-run", response_model=DryRunResponse)
+def get_problem_dry_run(slug: str, payload: DryRunRequest) -> DryRunResponse:
+    """Return curated dry-run trace steps for a failing test case."""
+    if get_problem(slug) is None:
+        raise HTTPException(status_code=404, detail="Problem not found in verified bank.")
+    return DryRunResponse(
+        problem_slug=slug,
+        steps=get_dry_run_steps(slug, payload.failing_input, payload.ui_lang),
+    )
+
+
+@router.post("/{slug}/doubt", response_model=LineDoubtResponse)
+def ask_line_doubt(slug: str, payload: LineDoubtRequest) -> LineDoubtResponse:
+    """Answer a doubt anchored to user-selected code lines in Monaco."""
+    if get_problem(slug) is None:
+        raise HTTPException(status_code=404, detail="Problem not found in verified bank.")
+    return answer_line_doubt(
+        problem_slug=slug,
+        language=payload.language,
+        start_line=payload.start_line,
+        end_line=max(payload.start_line, payload.end_line),
+        selected_code=payload.selected_code,
+        question_text=payload.question_text,
+        ui_lang=payload.ui_lang,
+    )
+
+
+@router.post("/{slug}/review", response_model=ApproachReviewResponse)
+def review_accepted_code(slug: str, payload: ApproachReviewRequest) -> ApproachReviewResponse:
+    """Analyze an Accepted submission's complexity, trade-offs, and optimal path."""
+    if get_problem(slug) is None:
+        raise HTTPException(status_code=404, detail="Problem not found in verified bank.")
+    return analyze_accepted_submission(
+        problem_slug=slug,
+        language=payload.language,
+        source_code=payload.source_code,
+        ui_lang=payload.ui_lang,
     )

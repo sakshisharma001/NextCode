@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 RowStatus = Literal["todo", "attempted", "solved"]
 SupportedLanguage = Literal["cpp", "java", "python", "javascript"]
+UiLanguage = Literal["en", "hinglish"]
 
 
 class SuggestedMapping(BaseModel):
@@ -165,3 +166,54 @@ class SubmissionResponse(BaseModel):
     error_output: str = ""
     saved_to_db: bool = True
     created_at: datetime
+
+
+class DryRunStep(BaseModel):
+    step: int
+    left: int
+    right: int
+    window_sum: int
+    best_len: str
+    explanation: str
+
+
+class DryRunRequest(BaseModel):
+    failing_input: str = ""
+    ui_lang: UiLanguage = "en"
+
+
+class DryRunResponse(BaseModel):
+    problem_slug: str
+    steps: list[DryRunStep]
+
+
+class LineDoubtRequest(BaseModel):
+    language: SupportedLanguage
+    start_line: int = Field(ge=1)
+    end_line: int = Field(ge=1)
+    selected_code: str = Field(default="", max_length=5000)
+    question_text: str = Field(default="", max_length=1000)
+    ui_lang: UiLanguage = "en"
+
+
+class LineDoubtResponse(BaseModel):
+    start_line: int
+    end_line: int
+    topic_tag: str
+    explanation: str
+    tip: str
+
+
+class ApproachReviewRequest(BaseModel):
+    language: SupportedLanguage
+    source_code: str = Field(min_length=1, max_length=50000)
+    ui_lang: UiLanguage = "en"
+
+
+class ApproachReviewResponse(BaseModel):
+    detected_approach: str
+    time_complexity: str
+    space_complexity: str
+    summary: str
+    tradeoffs: str
+    better_approach: str

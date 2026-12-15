@@ -1,5 +1,6 @@
 export type RowStatus = "todo" | "attempted" | "solved";
 export type SupportedLanguage = "cpp" | "java" | "python" | "javascript";
+export type UiLanguage = "en" | "hinglish";
 
 export interface SuggestedMapping {
   question: string | null;
@@ -110,4 +111,30 @@ export interface SubmissionResult {
   error_output: string;
   saved_to_db: boolean;
   created_at: string;
+}
+
+export interface DryRunStep {
+  step: number;
+  left: number;
+  right: number;
+  window_sum: number;
+  best_len: string;
+  explanation: string;
+}
+
+export interface LineDoubtResult {
+  start_line: number;
+  end_line: number;
+  topic_tag: string;
+  explanation: string;
+  tip: string;
+}
+
+export interface ApproachReviewResult {
+  detected_approach: string;
+  time_complexity: string;
+  space_complexity: string;
+  summary: string;
+  tradeoffs: string;
+  better_approach: string;
 }

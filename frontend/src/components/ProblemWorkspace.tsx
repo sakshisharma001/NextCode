@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import Editor from "@monaco-editor/react";
+import Editor, { type OnMount } from "@monaco-editor/react";
 import type {
+  ApproachReviewResult,
+  DryRunStep,
   ExecutionRunResult,
   LanguagesStatusResponse,
+  LineDoubtResult,
   ProblemDetail,
   SubmissionResult,
   SupportedLanguage,
+  UiLanguage,
 } from "../types/sheet";
 
 interface ProblemWorkspaceProps {
@@ -33,6 +37,7 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [language, setLanguage] = useState<SupportedLanguage>("python");
+  const [uiLang, setUiLang] = useState<UiLanguage>("en");
   const [drafts, setDrafts] = useState<Record<SupportedLanguage, string>>({
     cpp: "",
     java: "",
@@ -49,6 +54,21 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
   const [submitResult, setSubmitResult] = useState<SubmissionResult | null>(null);
   const [submissions, setSubmissions] = useState<SubmissionResult[]>([]);
   const [execError, setExecError] = useState<string | null>(null);
+
+  // Day 9: Dry Run & Monaco Line-Select Doubt
+  const [dryRunSteps, setDryRunSteps] = useState<DryRunStep[]>([]);
+  const [dryRunIdx, setDryRunIdx] = useState<number>(0);
+  const [selection, setSelection] = useState<{
+    startLine: number;
+    endLine: number;
+    selectedCode: string;
+  }>({ startLine: 1, endLine: 1, selectedCode: "" });
+  const [doubtQuestion, setDoubtQuestion] = useState<string>("");
+  const [doubtResult, setDoubtResult] = useState<LineDoubtResult | null>(null);
+  const [askingDoubt, setAskingDoubt] = useState<boolean>(false);
+
+  // Day 10: Accepted Approach Review
+  const [approachReview, setApproachReview] = useState<ApproachReviewResult | null>(null);
 
   const saveTimerRef = useRef<number | null>(null);
 
@@ -108,6 +128,95 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
     };
   }, [slug]);
 
+  const fetchDryRun = async (failingInput: string, targetUiLang: UiLanguage) => {
+    try {
+      const res = await fetch(`/api/problems/${slug}/dry-run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ failing_input: failingInput, ui_lang: targetUiLang }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { steps: DryRunStep[] };
+        setDryRunSteps(data.steps);
+        setDryRunIdx(0);
+      }
+    } catch {
+      // Optional diagnostic panel; ignore network errors silently.
+    }
+  };
+
+  const fetchApproachReview = async (
+    targetLang: SupportedLanguage,
+    code: string,
+    targetUiLang: UiLanguage
+  ) => {
+    try {
+      const res = await fetch(`/api/problems/${slug}/review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          language: targetLang,
+          source_code: code,
+          ui_lang: targetUiLang,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as ApproachReviewResult;
+        setApproachReview(data);
+      }
+    } catch {
+      // Optional review panel.
+    }
+  };
+
+  const handleUiLangChange = (nextLang: UiLanguage) => {
+    setUiLang(nextLang);
+    if (submitResult?.verdict === "Wrong Answer") {
+      void fetchDryRun(submitResult.failing_input, nextLang);
+    }
+    if (submitResult?.verdict === "Accepted") {
+      void fetchApproachReview(language, drafts[language], nextLang);
+    }
+  };
+
+  const handleEditorMount: OnMount = (editor) => {
+    editor.onDidChangeCursorSelection((event) => {
+      const model = editor.getModel();
+      if (!model) return;
+      const sel = event.selection;
+      const selectedCode = model.getValueInRange(sel) || model.getLineContent(sel.startLineNumber);
+      setSelection({
+        startLine: sel.startLineNumber,
+        endLine: sel.endLineNumber,
+        selectedCode,
+      });
+    });
+  };
+
+  const handleAskDoubt = async () => {
+    setAskingDoubt(true);
+    try {
+      const res = await fetch(`/api/problems/${slug}/doubt`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          language,
+          start_line: selection.startLine,
+          end_line: selection.endLine,
+          selected_code: selection.selectedCode,
+          question_text: doubtQuestion,
+          ui_lang: uiLang,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as LineDoubtResult;
+        setDoubtResult(data);
+      }
+    } finally {
+      setAskingDoubt(false);
+    }
+  };
+
   const persistDraft = async (lang: SupportedLanguage, code: string) => {
     setDraftStatus("Saving draft...");
     try {
@@ -152,6 +261,8 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
     setExecError(null);
     setRunResult(null);
     setSubmitResult(null);
+    setDryRunSteps([]);
+    setApproachReview(null);
     try {
       const res = await fetch("/api/execute/run", {
         method: "POST",
@@ -181,14 +292,17 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
     setExecError(null);
     setRunResult(null);
     setSubmitResult(null);
+    setDryRunSteps([]);
+    setApproachReview(null);
     try {
+      const code = drafts[language];
       const res = await fetch("/api/execute/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           problem_slug: slug,
           language,
-          source_code: drafts[language],
+          source_code: code,
         }),
       });
       const payload = (await res.json()) as SubmissionResult & { detail?: string };
@@ -198,6 +312,12 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
       }
       setSubmitResult(payload);
       setSubmissions((prev) => [payload, ...prev]);
+
+      if (payload.verdict === "Wrong Answer") {
+        void fetchDryRun(payload.failing_input, uiLang);
+      } else if (payload.verdict === "Accepted") {
+        void fetchApproachReview(language, code, uiLang);
+      }
     } catch (err) {
       setExecError(err instanceof Error ? err.message : "Network error while calling /execute/submit.");
     } finally {
@@ -226,6 +346,7 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
 
   const currentLangInfo = runnerStatus?.languages.find((l) => l.language === language);
   const busy = running || submitting;
+  const activeStep = dryRunSteps[dryRunIdx];
 
   return (
     <section className="card">
@@ -243,6 +364,23 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
         </div>
 
         <div className="workspace-controls">
+          <div className="lang-toggle" role="group" aria-label="Explanation language">
+            <button
+              type="button"
+              className={uiLang === "en" ? "btn-small btn-small-active" : "btn-small"}
+              onClick={() => handleUiLangChange("en")}
+            >
+              English
+            </button>
+            <button
+              type="button"
+              className={uiLang === "hinglish" ? "btn-small btn-small-active" : "btn-small"}
+              onClick={() => handleUiLangChange("hinglish")}
+            >
+              Hinglish
+            </button>
+          </div>
+
           <span
             className={runnerStatus?.runner_reachable ? "pill pill-ok" : "pill pill-warn"}
             title={runnerStatus?.detail ?? undefined}
@@ -345,10 +483,11 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
 
           <div className="monaco-wrap">
             <Editor
-              height="380px"
+              height="360px"
               language={MONACO_LANGUAGE_MAP[language]}
               value={drafts[language]}
               onChange={handleCodeChange}
+              onMount={handleEditorMount}
               theme="vs-light"
               options={{
                 minimap: { enabled: false },
@@ -358,6 +497,39 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
               }}
             />
           </div>
+
+          <div className="doubt-bar">
+            <span className="pill">
+              Selected: Line {selection.startLine}
+              {selection.endLine !== selection.startLine ? `–${selection.endLine}` : ""}
+            </span>
+            <input
+              type="text"
+              className="notes-input"
+              value={doubtQuestion}
+              onChange={(e) => setDoubtQuestion(e.target.value)}
+              placeholder="Optional doubt on selected line(s)..."
+            />
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={askingDoubt}
+              onClick={() => void handleAskDoubt()}
+            >
+              {askingDoubt ? "Checking..." : "Ask Doubt"}
+            </button>
+          </div>
+
+          {doubtResult && (
+            <div className="diagnostic-card">
+              <div className="meta-strip">
+                <strong>Line {doubtResult.start_line}–{doubtResult.end_line} Doubt</strong>
+                <span className="pill">{doubtResult.topic_tag}</span>
+              </div>
+              <p className="diagnostic-text">{doubtResult.explanation}</p>
+              <p className="diagnostic-tip"><strong>Tip:</strong> {doubtResult.tip}</p>
+            </div>
+          )}
 
           {execError && (
             <div className="alert-error" role="alert">
@@ -413,6 +585,57 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
               {submitResult.error_output && (
                 <pre className="output-pre output-err">{submitResult.error_output}</pre>
               )}
+            </div>
+          )}
+
+          {activeStep && (
+            <div className="diagnostic-card">
+              <div className="editor-toolbar">
+                <strong>
+                  Dry Run Stepper ({dryRunIdx + 1} / {dryRunSteps.length})
+                </strong>
+                <div className="button-row">
+                  <button
+                    type="button"
+                    className="btn-small"
+                    disabled={dryRunIdx === 0}
+                    onClick={() => setDryRunIdx((i) => Math.max(0, i - 1))}
+                  >
+                    Prev
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-small"
+                    disabled={dryRunIdx >= dryRunSteps.length - 1}
+                    onClick={() => setDryRunIdx((i) => Math.min(dryRunSteps.length - 1, i + 1))}
+                  >
+                    Next
+                  </button>
+                  <button type="button" className="btn-small" onClick={() => setDryRunIdx(0)}>
+                    Reset
+                  </button>
+                </div>
+              </div>
+              <div className="meta-strip" style={{ marginTop: 8 }}>
+                <span className="pill"><strong>left:</strong> {activeStep.left}</span>
+                <span className="pill"><strong>right:</strong> {activeStep.right}</span>
+                <span className="pill"><strong>window_sum:</strong> {activeStep.window_sum}</span>
+                <span className="pill"><strong>best_len:</strong> {activeStep.best_len}</span>
+              </div>
+              <p className="diagnostic-text">{activeStep.explanation}</p>
+            </div>
+          )}
+
+          {approachReview && (
+            <div className="review-card">
+              <div className="meta-strip">
+                <strong>Approach Review: {approachReview.detected_approach}</strong>
+                <span className="pill"><strong>Time:</strong> {approachReview.time_complexity}</span>
+                <span className="pill"><strong>Space:</strong> {approachReview.space_complexity}</span>
+              </div>
+              <p className="diagnostic-text">{approachReview.summary}</p>
+              <p className="diagnostic-text"><strong>Trade-offs:</strong> {approachReview.tradeoffs}</p>
+              <p className="diagnostic-tip"><strong>Better / Next:</strong> {approachReview.better_approach}</p>
             </div>
           )}
         </div>

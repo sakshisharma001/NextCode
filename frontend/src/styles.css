@@ -505,6 +505,48 @@ body {
   color: #991b1b;
 }
 
+.lang-toggle {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.btn-small-active {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #1d4ed8;
+}
+
+.doubt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.diagnostic-card,
+.review-card {
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  font-size: 0.88rem;
+}
+
+.review-card {
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+
+.diagnostic-text {
+  margin: 8px 0 0;
+  line-height: 1.45;
+}
+
+.diagnostic-tip {
+  margin: 6px 0 0;
+  color: #1e3a8a;
+}
+
 .topic-groups {
   margin-top: 16px;
   display: flex;
