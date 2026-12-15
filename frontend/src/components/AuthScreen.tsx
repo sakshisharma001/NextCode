@@ -221,7 +221,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     <div className="auth-centered-wrap">
       <section className="lc-card auth-card">
         <div className="auth-header">
-          <img src="/nextcode-logo.svg" alt="NextCode Logo" className="auth-logo-img" />
+          <img src="/nextcode-logo.png" alt="NextCode Logo" className="auth-logo-img" />
           <h2 className="auth-title">
             {mode === "login" ? "Sign in to NextCode" : "Create your NextCode account"}
           </h2>
