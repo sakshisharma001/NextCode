@@ -224,7 +224,7 @@ export default function App() {
                 setView(user?.role === "teacher" ? "teacher" : "problems");
               }}
             >
-              <img src="/nextcode-logo.jpg" alt="NextCode" className="brand-logo-img" />
+              <img src="/nextcode-logo.svg" alt="NextCode" className="brand-logo-img" />
               <h1 className="brand-title">NextCode</h1>
             </div>
 

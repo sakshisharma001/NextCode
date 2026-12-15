@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="ncBg" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#282828"/>
+      <stop offset="100%" stop-color="#141414"/>
+    </linearGradient>
+    <linearGradient id="ncAmber" x1="20" y1="20" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFB838"/>
+      <stop offset="100%" stop-color="#FFA116"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="28" fill="url(#ncBg)"/>
+  <rect x="2" y="2" width="116" height="116" rx="26" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="2"/>
+  <!-- Stylised N + Forward Code Bracket -->
+  <path d="M30 84V36L58 84V36" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M72 36L94 60L72 84" stroke="url(#ncAmber)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="92" cy="36" r="6.5" fill="#2CBB5D"/>
+</svg>

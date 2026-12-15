@@ -104,7 +104,7 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
       <div className="modal-card" style={{ maxWidth: 780 }} onClick={(e) => e.stopPropagation()}>
         <div className="toolbar" style={{ marginBottom: 12 }}>
           <div className="btn-row">
-            <img src="/nextcode-logo.jpg" alt="NextCode" className="brand-logo-img" />
+            <img src="/nextcode-logo.svg" alt="NextCode" className="brand-logo-img" />
             <div>
               <h2 className="card-title" style={{ margin: 0 }}>How to Use NextCode (Visual Guide)</h2>
               <p className="card-subtitle" style={{ margin: 0 }}>
