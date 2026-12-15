@@ -128,6 +128,7 @@ class ExecutionRunRequest(BaseModel):
     language: SupportedLanguage
     source_code: str = Field(min_length=1, max_length=50000)
     stdin: str = Field(default="", max_length=20000)
+    problem_slug: str | None = None
 
 
 class ExecutionRunResponse(BaseModel):
@@ -141,3 +142,26 @@ class ExecutionRunResponse(BaseModel):
     compile_output: str
     time: str | None = None
     memory: int | None = None
+
+
+class ExecutionSubmitRequest(BaseModel):
+    problem_slug: str
+    language: SupportedLanguage
+    source_code: str = Field(min_length=1, max_length=50000)
+
+
+class SubmissionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int | None = None
+    problem_slug: str
+    language: SupportedLanguage
+    verdict: str
+    passed_count: int
+    total_count: int
+    failing_input: str = ""
+    expected_output: str = ""
+    actual_output: str = ""
+    error_output: str = ""
+    saved_to_db: bool = True
+    created_at: datetime

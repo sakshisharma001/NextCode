@@ -96,3 +96,18 @@ export interface ExecutionRunResult {
   time?: string | null;
   memory?: number | null;
 }
+
+export interface SubmissionResult {
+  id: number | null;
+  problem_slug: string;
+  language: SupportedLanguage;
+  verdict: string;
+  passed_count: number;
+  total_count: number;
+  failing_input: string;
+  expected_output: string;
+  actual_output: string;
+  error_output: string;
+  saved_to_db: boolean;
+  created_at: string;
+}

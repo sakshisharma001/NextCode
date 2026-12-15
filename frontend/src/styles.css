@@ -446,6 +446,65 @@ body {
   color: #fecaca;
 }
 
+.verdict-card {
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+
+.verdict-card-ac {
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.verdict-card-fail {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.failing-grid {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.86rem;
+}
+
+.history-box {
+  margin-top: 16px;
+}
+
+.history-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.history-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  font-size: 0.84rem;
+}
+
+.verdict-ac {
+  font-weight: 700;
+  color: #166534;
+}
+
+.verdict-fail {
+  font-weight: 700;
+  color: #991b1b;
+}
+
 .topic-groups {
   margin-top: 16px;
   display: flex;

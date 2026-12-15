@@ -70,3 +70,24 @@ class CodeDraft(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
     )
+
+
+class Submission(Base):
+    """Stores graded submission outcomes against verified hidden test cases."""
+
+    __tablename__ = "submissions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    problem_slug: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    language: Mapped[str] = mapped_column(String(32), nullable=False)
+    source_code: Mapped[str] = mapped_column(Text, nullable=False)
+    verdict: Mapped[str] = mapped_column(String(64), nullable=False)
+    passed_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    failing_input: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    expected_output: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    actual_output: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    error_output: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )

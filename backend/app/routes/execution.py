@@ -1,10 +1,22 @@
-from fastapi import APIRouter, HTTPException
+from datetime import datetime, timezone
 
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.data.problem_bank import get_problem
+from app.db import get_db
+from app.models import Submission
 from app.schemas import (
     ExecutionRunRequest,
     ExecutionRunResponse,
+    ExecutionSubmitRequest,
     LanguagesStatusResponse,
+    SubmissionResponse,
+    SupportedLanguage,
 )
+from app.services.code_wrappers import WrapperError, wrap_user_code
 from app.services.judge0_client import (
     Judge0ExecutionError,
     Judge0UnavailableError,
@@ -13,6 +25,16 @@ from app.services.judge0_client import (
 )
 
 router = APIRouter(prefix="/execute", tags=["execution"])
+
+
+def _normalize_verdict(status_id: int, status_description: str) -> str:
+    if status_id == 6:
+        return "Compilation Error"
+    if status_id == 5:
+        return "Time Limit Exceeded"
+    if status_id >= 7:
+        return "Runtime Error"
+    return status_description or "Execution Error"
 
 
 @router.get("/languages", response_model=LanguagesStatusResponse)
@@ -24,13 +46,149 @@ def get_runner_languages() -> LanguagesStatusResponse:
 @router.post("/run", response_model=ExecutionRunResponse)
 def run_code(payload: ExecutionRunRequest) -> ExecutionRunResponse:
     """Execute user code in the separate Judge0 sandbox (never inside the API process)."""
+    code_to_run = payload.source_code
+    if payload.problem_slug:
+        try:
+            code_to_run = wrap_user_code(payload.problem_slug, payload.language, payload.source_code)
+        except WrapperError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     try:
         return execute_on_judge0(
             language=payload.language,
-            source_code=payload.source_code,
+            source_code=code_to_run,
             stdin=payload.stdin,
         )
     except Judge0UnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Judge0ExecutionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/submit", response_model=SubmissionResponse)
+def submit_code(
+    payload: ExecutionSubmitRequest,
+    db: Session = Depends(get_db),
+) -> SubmissionResponse:
+    """Grade user code across all verified test cases on Judge0 and record submission."""
+    problem = get_problem(payload.problem_slug)
+    if problem is None:
+        raise HTTPException(status_code=404, detail="Problem not found in verified bank.")
+
+    try:
+        wrapped_code = wrap_user_code(payload.problem_slug, payload.language, payload.source_code)
+    except WrapperError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    total_count = len(problem.test_cases)
+    passed_count = 0
+    verdict = "Accepted"
+    failing_input = ""
+    expected_output = ""
+    actual_output = ""
+    error_output = ""
+
+    for tc in problem.test_cases:
+        try:
+            result = execute_on_judge0(
+                language=payload.language,
+                source_code=wrapped_code,
+                stdin=tc.stdin,
+            )
+        except Judge0UnavailableError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except Judge0ExecutionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        if result.status_id != 3:
+            verdict = _normalize_verdict(result.status_id, result.status_description)
+            failing_input = tc.display_input
+            expected_output = tc.expected_output
+            actual_output = result.stdout.strip()
+            error_output = (result.compile_output or result.stderr or result.status_description).strip()
+            break
+
+        actual = result.stdout.strip()
+        expected = tc.expected_output.strip()
+        if actual != expected:
+            verdict = "Wrong Answer"
+            failing_input = tc.display_input
+            expected_output = expected
+            actual_output = actual
+            break
+
+        passed_count += 1
+
+    now = datetime.now(timezone.utc)
+    submission = Submission(
+        problem_slug=payload.problem_slug,
+        language=payload.language,
+        source_code=payload.source_code,
+        verdict=verdict,
+        passed_count=passed_count,
+        total_count=total_count,
+        failing_input=failing_input,
+        expected_output=expected_output,
+        actual_output=actual_output,
+        error_output=error_output,
+        created_at=now,
+    )
+
+    saved_to_db = True
+    try:
+        db.add(submission)
+        db.commit()
+        db.refresh(submission)
+    except SQLAlchemyError:
+        db.rollback()
+        saved_to_db = False
+
+    return SubmissionResponse(
+        id=submission.id if saved_to_db else None,
+        problem_slug=payload.problem_slug,
+        language=payload.language,
+        verdict=verdict,
+        passed_count=passed_count,
+        total_count=total_count,
+        failing_input=failing_input,
+        expected_output=expected_output,
+        actual_output=actual_output,
+        error_output=error_output,
+        saved_to_db=saved_to_db,
+        created_at=submission.created_at,
+    )
+
+
+@router.get("/submissions/{problem_slug}", response_model=list[SubmissionResponse])
+def list_submissions(
+    problem_slug: str,
+    db: Session = Depends(get_db),
+) -> list[SubmissionResponse]:
+    """Return recent submissions for a verified problem ordered newest first."""
+    try:
+        rows = db.scalars(
+            select(Submission)
+            .where(Submission.problem_slug == problem_slug)
+            .order_by(Submission.created_at.desc(), Submission.id.desc())
+            .limit(20)
+        ).all()
+    except SQLAlchemyError:
+        return []
+
+    return [
+        SubmissionResponse(
+            id=row.id,
+            problem_slug=row.problem_slug,
+            language=row.language,  # type: ignore[arg-type]
+            verdict=row.verdict,
+            passed_count=row.passed_count,
+            total_count=row.total_count,
+            failing_input=row.failing_input,
+            expected_output=row.expected_output,
+            actual_output=row.actual_output,
+            error_output=row.error_output,
+            saved_to_db=True,
+            created_at=row.created_at,
+        )
+        for row in rows
+    ]

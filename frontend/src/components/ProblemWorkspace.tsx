@@ -4,6 +4,7 @@ import type {
   ExecutionRunResult,
   LanguagesStatusResponse,
   ProblemDetail,
+  SubmissionResult,
   SupportedLanguage,
 } from "../types/sheet";
 
@@ -43,8 +44,11 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
   const [runnerStatus, setRunnerStatus] = useState<LanguagesStatusResponse | null>(null);
   const [stdin, setStdin] = useState<string>("");
   const [running, setRunning] = useState<boolean>(false);
+  const [submitting, setSubmitting] = useState<boolean>(false);
   const [runResult, setRunResult] = useState<ExecutionRunResult | null>(null);
-  const [runError, setRunError] = useState<string | null>(null);
+  const [submitResult, setSubmitResult] = useState<SubmissionResult | null>(null);
+  const [submissions, setSubmissions] = useState<SubmissionResult[]>([]);
+  const [execError, setExecError] = useState<string | null>(null);
 
   const saveTimerRef = useRef<number | null>(null);
 
@@ -54,9 +58,10 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
       setLoading(true);
       setLoadError(null);
       try {
-        const [probRes, langRes] = await Promise.all([
+        const [probRes, langRes, subRes] = await Promise.all([
           fetch(`/api/problems/${slug}`),
           fetch("/api/execute/languages"),
+          fetch(`/api/execute/submissions/${slug}`),
         ]);
 
         if (!probRes.ok) {
@@ -77,6 +82,11 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
         if (langRes.ok && active) {
           const langData = (await langRes.json()) as LanguagesStatusResponse;
           setRunnerStatus(langData);
+        }
+
+        if (subRes.ok && active) {
+          const subData = (await subRes.json()) as SubmissionResult[];
+          setSubmissions(subData);
         }
       } catch (err) {
         if (active) {
@@ -139,13 +149,15 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
 
   const handleRun = async () => {
     setRunning(true);
-    setRunError(null);
+    setExecError(null);
     setRunResult(null);
+    setSubmitResult(null);
     try {
       const res = await fetch("/api/execute/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          problem_slug: slug,
           language,
           source_code: drafts[language],
           stdin,
@@ -153,14 +165,43 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
       });
       const payload = (await res.json()) as ExecutionRunResult & { detail?: string };
       if (!res.ok) {
-        setRunError(payload.detail ?? `Execution failed (HTTP ${res.status})`);
+        setExecError(payload.detail ?? `Execution failed (HTTP ${res.status})`);
         return;
       }
       setRunResult(payload);
     } catch (err) {
-      setRunError(err instanceof Error ? err.message : "Network error while calling /execute/run.");
+      setExecError(err instanceof Error ? err.message : "Network error while calling /execute/run.");
     } finally {
       setRunning(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    setSubmitting(true);
+    setExecError(null);
+    setRunResult(null);
+    setSubmitResult(null);
+    try {
+      const res = await fetch("/api/execute/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          problem_slug: slug,
+          language,
+          source_code: drafts[language],
+        }),
+      });
+      const payload = (await res.json()) as SubmissionResult & { detail?: string };
+      if (!res.ok) {
+        setExecError(payload.detail ?? `Submission failed (HTTP ${res.status})`);
+        return;
+      }
+      setSubmitResult(payload);
+      setSubmissions((prev) => [payload, ...prev]);
+    } catch (err) {
+      setExecError(err instanceof Error ? err.message : "Network error while calling /execute/submit.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -184,6 +225,7 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
   }
 
   const currentLangInfo = runnerStatus?.languages.find((l) => l.language === language);
+  const busy = running || submitting;
 
   return (
     <section className="card">
@@ -247,7 +289,7 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
 
           <div className="stdin-box">
             <label className="field">
-              <span>Run Input (stdin)</span>
+              <span>Run Input (stdin: target / n / nums)</span>
               <textarea
                 rows={4}
                 value={stdin}
@@ -255,22 +297,48 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
               />
             </label>
           </div>
+
+          {submissions.length > 0 && (
+            <div className="history-box">
+              <h3>Recent Submissions</h3>
+              <ul className="history-list">
+                {submissions.slice(0, 5).map((item, idx) => (
+                  <li key={item.id ?? `local-${idx}`} className="history-item">
+                    <span className={item.verdict === "Accepted" ? "verdict-ac" : "verdict-fail"}>
+                      {item.verdict}
+                    </span>
+                    <span className="muted">
+                      {LANGUAGE_LABELS[item.language]} • {item.passed_count}/{item.total_count}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
 
         <div className="editor-pane">
           <div className="editor-toolbar">
             <span className="muted">{draftStatus}</span>
             <div className="button-row">
-              <button type="button" className="btn-secondary" onClick={handleResetStarter}>
+              <button type="button" className="btn-secondary" onClick={handleResetStarter} disabled={busy}>
                 Reset Starter
               </button>
               <button
                 type="button"
-                className="btn-primary"
-                disabled={running}
+                className="btn-secondary"
+                disabled={busy}
                 onClick={() => void handleRun()}
               >
                 {running ? "Running..." : "Run Code"}
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={busy}
+                onClick={() => void handleSubmit()}
+              >
+                {submitting ? "Grading..." : "Submit"}
               </button>
             </div>
           </div>
@@ -291,16 +359,16 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
             />
           </div>
 
-          {runError && (
+          {execError && (
             <div className="alert-error" role="alert">
-              <strong>Run Error:</strong> {runError}
+              <strong>Execution Error:</strong> {execError}
             </div>
           )}
 
           {runResult && (
             <div className="output-panel">
               <div className="meta-strip">
-                <span className="pill"><strong>Status:</strong> {runResult.status_description}</span>
+                <span className="pill"><strong>Run Status:</strong> {runResult.status_description}</span>
                 <span className="pill"><strong>Runner:</strong> {runResult.judge0_language_name}</span>
                 {runResult.time && <span className="pill"><strong>Time:</strong> {runResult.time}s</span>}
               </div>
@@ -312,6 +380,38 @@ export function ProblemWorkspace({ slug, onBack }: ProblemWorkspaceProps) {
               )}
               {runResult.stdout && (
                 <pre className="output-pre">{runResult.stdout}</pre>
+              )}
+            </div>
+          )}
+
+          {submitResult && (
+            <div
+              className={
+                submitResult.verdict === "Accepted"
+                  ? "verdict-card verdict-card-ac"
+                  : "verdict-card verdict-card-fail"
+              }
+            >
+              <div className="meta-strip">
+                <strong>{submitResult.verdict}</strong>
+                <span className="pill">
+                  Passed {submitResult.passed_count} / {submitResult.total_count} test cases
+                </span>
+                {!submitResult.saved_to_db && (
+                  <span className="pill pill-warn">Not saved to DB (PostgreSQL offline)</span>
+                )}
+              </div>
+
+              {submitResult.failing_input && (
+                <div className="failing-grid">
+                  <div><strong>Input:</strong> <code>{submitResult.failing_input}</code></div>
+                  <div><strong>Expected:</strong> <code>{submitResult.expected_output}</code></div>
+                  <div><strong>Actual:</strong> <code>{submitResult.actual_output || "—"}</code></div>
+                </div>
+              )}
+
+              {submitResult.error_output && (
+                <pre className="output-pre output-err">{submitResult.error_output}</pre>
               )}
             </div>
           )}
